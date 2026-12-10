@@ -28,7 +28,9 @@ env -i PATH=/usr/bin bwrap --unshare-all --die-with-parent --new-session \
   --ro-bind /usr /usr --symlink usr/bin /bin "${lib_mounts[@]}" \
   --ro-bind /etc/fonts /etc/fonts --dev /dev --proc /proc --tmpfs /tmp \
   --dir /home/qa --dir /scratch --dir /state --perms 0700 --dir /run/qa \
-  --bind "$work" /app --ro-bind "$checks" /checks --ro-bind "$py_deps" /deps/python \
+  --bind "$work" /app --dir /checks \
+  --ro-bind "$checks/server.py" /checks/server.py --ro-bind "$checks/preference.mjs" /checks/preference.mjs \
+  --ro-bind "$py_deps" /deps/python \
   --ro-bind "$playwright" /deps/playwright-core --chdir /app/web \
   --setenv PATH /usr/bin --setenv LANG C.UTF-8 --setenv HOME /home/qa --setenv TMPDIR /scratch \
   --setenv XDG_RUNTIME_DIR /run/qa --setenv NIMBUS_DATA_ROOT /state \

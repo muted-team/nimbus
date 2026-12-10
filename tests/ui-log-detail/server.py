@@ -21,6 +21,8 @@ def main():
             or os.environ['HOME'] != '/home/qa' or os.environ['NIMBUS_DATA_ROOT'] != '/state'
             or any(var in os.environ for var in ('DISPLAY', 'WAYLAND_DISPLAY', 'DBUS_SESSION_BUS_ADDRESS'))):
         raise RuntimeError('A fresh, loopback-only sandbox is required')
+    if {entry.name for entry in Path('/checks').iterdir()} != {'server.py', 'preference.mjs'}:
+        raise RuntimeError('The sandbox must mount exactly the two fixture scripts')
     print('Isolation: private network namespace; lo only; synthetic HOME and data root.', flush=True)
     state = Path('/state/config.json')
     synthetic = json.dumps({'license_key': '', 'phone_access': False, 'proxy_enabled': False})
