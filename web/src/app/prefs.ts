@@ -1,5 +1,5 @@
 import { create } from "zustand"
-import { persist } from "zustand/middleware"
+import { createJSONStorage, persist } from "zustand/middleware"
 
 /* Удобства конкретного браузера: свёрнуто ли меню, последний открытый раздел.
    Настройки программы живут на сервере, а не здесь. */
@@ -19,6 +19,18 @@ export const usePrefs = create<PrefsState>()(
       setSidebarOpen: (sidebarOpen) => set({ sidebarOpen }),
       setLastPath: (lastPath) => set({ lastPath }),
     }),
-    { name: "ttwa.prefs" }
+    {
+      name: "ttwa.prefs",
+      storage: createJSONStorage(() => {
+        const storage = window.localStorage
+        return {
+          getItem: (key) => storage.getItem(key),
+          setItem: (key, value) => {
+            try { storage.setItem(key, value) } catch { /* Оставляем выбор в памяти. */ }
+          },
+          removeItem: (key) => storage.removeItem(key),
+        }
+      }),
+    }
   )
 )
