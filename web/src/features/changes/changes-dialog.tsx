@@ -24,7 +24,12 @@ export function ChangesDialog({ open, onOpenChange }: { open: boolean; onOpenCha
           <DialogTitle>{CHANGES_LABEL.title}</DialogTitle>
           {query.data?.version ? <Badge variant="secondary">v{query.data.version}</Badge> : null}
         </DialogHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+        <div
+          role="region"
+          aria-label={CHANGES_LABEL.title}
+          tabIndex={0}
+          className="min-h-0 flex-1 overflow-y-auto px-4 py-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+        >
           <QueryView query={query}>
             {(log) =>
               log.releases.length ? (
