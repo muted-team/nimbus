@@ -15,6 +15,13 @@ class ReleaseTests(unittest.TestCase):
     def test_patch_version_increments_only_when_requested(self):
         self.assertEqual(changelog.bump('1.0.9'), '1.0.10')
 
+    def test_unreadable_release_notes_have_no_version(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            notes = Path(temporary) / 'CHANGELOG.md'
+            notes.write_bytes(b'## 1.0.0 - 01.01.2026\n- \xff\n')
+            with patch.object(changelog, 'CHANGELOG_FILE', notes):
+                self.assertEqual(changelog.load(), {'version': None, 'releases': []})
+
     def test_legacy_client_data_is_imported_despite_lower_release_number(self):
         spec = importlib.util.spec_from_file_location('release_app', ROOT / 'app.py')
         app = importlib.util.module_from_spec(spec)

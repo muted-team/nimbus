@@ -52,7 +52,7 @@ def load() -> dict:
     """
     try:
         text = CHANGELOG_FILE.read_text(encoding="utf-8")
-    except OSError:
+    except (OSError, UnicodeDecodeError):
         text = ""
     releases = parse(text)
     return {"version": releases[0]["version"] if releases else None,
