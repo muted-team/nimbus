@@ -13,12 +13,19 @@ def check(path: Path) -> list[str]:
     errors = []
     with zipfile.ZipFile(path) as archive:
         names = archive.namelist()
-        if not any(name.endswith("ui/index.html") for name in names):
+        nonempty = {name for name in names if archive.getinfo(name).file_size > 0}
+        mac_dir = 'Nimbus.app/Contents/MacOS/'
+        is_mac = any(name.startswith(mac_dir) for name in names)
+        has_ui = (mac_dir + 'ui/index.html' in nonempty if is_mac else
+                  any(name.endswith('/ui/index.html') for name in nonempty))
+        has_app = (mac_dir + 'Nimbus' in nonempty if is_mac else
+                   any(name.endswith(('/Nimbus.exe', '/Nimbus')) for name in nonempty))
+        if not has_ui:
             errors.append("Interface is missing")
-        if not any(name.endswith(("/Nimbus.exe", "/Nimbus")) for name in names):
+        if not has_app:
             errors.append("Application executable is missing")
         pointers = [name for name in names if name.endswith('/.nimbus-current')]
-        if not any(name.endswith('.app/Contents/MacOS/Nimbus') for name in names):
+        if not is_mac:
             if len(pointers) != 1:
                 errors.append("Exactly one runtime pointer is required")
             else:
@@ -33,10 +40,10 @@ def check(path: Path) -> list[str]:
                     runtime_marker = json.loads(archive.read(runtime_prefix + '.nimbus-runtime.json'))
                     if marker != {'format': 1} or runtime_marker != {'format': 1, 'version': runtime.removeprefix('runtime-v')}:
                         raise ValueError('Invalid bootstrap metadata')
-                    if prefix + 'Nimbus.exe' not in names and prefix + 'Nimbus' not in names:
-                        raise ValueError('Stable launcher is missing')
-                    binary = 'Nimbus-runtime.exe' if prefix + 'Nimbus.exe' in names else 'Nimbus-runtime'
-                    if runtime_prefix + binary not in names or runtime_prefix + 'ui/index.html' not in names:
+                    suffix = '.exe' if prefix + 'Nimbus.exe' in names else ''
+                    required = {prefix + 'Nimbus' + suffix, runtime_prefix + 'Nimbus-runtime' + suffix,
+                                runtime_prefix + 'ui/index.html'}
+                    if not required.issubset(nonempty):
                         raise ValueError('Selected runtime is incomplete')
                 except (KeyError, ValueError, UnicodeError, TypeError):
                     errors.append("Selected runtime or bootstrap metadata is invalid")
