@@ -298,7 +298,10 @@ class Api:
         with self._updates_lock:
             if self._updates is None:
                 from modules import changelog, client_updates
-                self._updates = client_updates.Updater(_app_dir(), changelog.load()["version"],
+                current = changelog.load()["version"]
+                if not current:
+                    raise client_updates.UpdateError("Не удалось определить установленную версию по CHANGELOG.md.")
+                self._updates = client_updates.Updater(_app_dir(), current,
                     packaged=bool(getattr(sys, "frozen", False) or "__compiled__" in globals()),
                     guarded=_BOOTSTRAP_GUARD is not None, executable=_runtime_executable())
             return self._updates

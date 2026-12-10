@@ -22,6 +22,37 @@ class ReleaseTests(unittest.TestCase):
             with patch.object(changelog, 'CHANGELOG_FILE', notes):
                 self.assertEqual(changelog.load(), {'version': None, 'releases': []})
 
+    def test_native_updater_retries_after_unreadable_or_missing_release_notes(self):
+        from tests.test_app_platform import load_app
+
+        app = load_app()
+        release = {'tag_name': 'v1.0.2', 'published_at': '2026-01-02T00:00:00Z', 'assets': []}
+        for contents in (None, b'## 1.0.1 - 01.01.2026\n- \xff\n'):
+            with self.subTest(contents=contents), tempfile.TemporaryDirectory() as temporary:
+                notes = Path(temporary) / 'CHANGELOG.md'
+                if contents is not None:
+                    notes.write_bytes(contents)
+                api = app.Api()
+                with (patch.object(changelog, 'CHANGELOG_FILE', notes),
+                      patch('modules.client_updates.fetch_json', return_value=release) as fetch):
+                    self.assertEqual(changelog.load(), {'version': None, 'releases': []})
+                    with self.subTest(stage='before repair'):
+                        self.assertIn('error', api.check_client_update())
+                        self.assertIn('error', api.prepare_client_update())
+                        fetch.assert_not_called()
+                        self.assertIsNone(api._updates)
+
+                    notes.write_text('## 1.0.1 - 01.01.2026\n', encoding='utf-8')
+                    status = api.check_client_update()
+                    self.assertNotIn('error', status)
+                    self.assertEqual(status['current_version'], '1.0.1')
+                    self.assertEqual(status['latest_version'], '1.0.2')
+                    self.assertTrue(status['available'])
+                    fetch.assert_called_once()
+                    cached = api._client_updater()
+                    notes.unlink()
+                    self.assertIs(api._client_updater(), cached)
+
     def test_legacy_client_data_is_imported_despite_lower_release_number(self):
         spec = importlib.util.spec_from_file_location('release_app', ROOT / 'app.py')
         app = importlib.util.module_from_spec(spec)
