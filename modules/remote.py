@@ -361,7 +361,11 @@ def _owner_avatar_url(value) -> str | None:
     """The billing service returns either an HTTPS image or its public avatar path."""
     if not isinstance(value, str) or any(ord(c) < 32 for c in value):
         return None
-    parsed = urllib.parse.urlsplit(value)
+    try:
+        parsed = urllib.parse.urlsplit(value)
+        parsed.port  # noqa: B018 — urlsplit validates the port only on access
+    except ValueError:
+        return None
     if parsed.scheme == "https" and parsed.hostname and not parsed.username:
         return value
     if (not parsed.scheme and not parsed.netloc and not parsed.query and not parsed.fragment

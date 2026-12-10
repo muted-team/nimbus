@@ -10,6 +10,17 @@ class OwnerAvatarTests(unittest.TestCase):
     def test_account_preserves_avatar_from_existing_server(self):
         with patch.object(remote,'_get',return_value={'name':'fixture','avatar_url':'/avatar/42'}):
             self.assertTrue(remote.account('synthetic-key')['avatar_url'].startswith('api/license/avatar?v='))
+
+    def test_malformed_optional_avatar_does_not_hide_owner_or_balance(self):
+        for avatar in ('https://[', 'https://cdn.example:wrong/avatar.png'):
+            with self.subTest(avatar=avatar), patch.object(remote, '_get', return_value={
+                'name': 'Fixture owner', 'balance': 0, 'avatar_url': avatar,
+            }):
+                info = remote.account('synthetic-key')
+                self.assertEqual(info['name'], 'Fixture owner')
+                self.assertEqual(info['balance'], 0)
+                self.assertIsNone(info['avatar_url'])
+
     def test_avatar_resolver_accepts_https_and_rejects_other_urls(self):
         self.assertEqual(remote._owner_avatar_url('https://cdn.example/avatar.png'),'https://cdn.example/avatar.png')
         for value in ('//foreign.example/avatar','javascript:alert(1)','data:image/svg+xml,bad','/not-an-avatar',None):
