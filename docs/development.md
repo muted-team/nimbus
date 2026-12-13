@@ -19,7 +19,7 @@
 | npm | Зависимости по `web/package-lock.json`, установка через `npm ci`. |
 | Windows | Edge WebView2 Runtime для нативного окна. |
 | Linux | GTK 3, WebKitGTK 4.1 и PyGObject. |
-| macOS | Системный WebKit; приложение собирается отдельно для Intel и Apple Silicon. |
+| macOS | Системный WebKit. Готовые пакеты выпускаются для Apple Silicon. |
 
 ```sh
 git clone https://github.com/muted-team/nimbus.git
@@ -190,7 +190,7 @@ npm run build
 На macOS локальным сетевым тестам нужны доступные loopback-адреса
 `127.0.0.2` и `127.0.0.3`; в GitHub Actions они готовятся отдельным шагом.
 
-Проверки на четырёх платформах описаны в [ci.yml](../.github/workflows/ci.yml).
+Проверки на трёх платформах описаны в [ci.yml](../.github/workflows/ci.yml).
 Локальная успешная проверка подтверждает только проверенную систему.
 
 На Linux можно отдельно проверить переключатель подробных логов в собранном

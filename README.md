@@ -67,7 +67,9 @@
 | Windows x64 | `nimbus-…-win32-AMD64.zip` | `Nimbus.exe` |
 | Linux x64 | `nimbus-…-linux-x86_64.zip` | `Nimbus` |
 | macOS · Apple Silicon | `nimbus-…-darwin-arm64.zip` | `Nimbus.app` |
-| macOS · Intel | `nimbus-…-darwin-x86_64.zip` | `Nimbus.app` |
+
+Для Mac с процессором Intel доступен [Nimbus 1.0.6](https://github.com/muted-team/nimbus/releases/tag/v1.0.6).
+Новые версии для macOS выходят только для Apple Silicon.
 
 Python и Node.js для готовых пакетов не нужны. На Windows для окна нужен
 Edge WebView2; если он отсутствует, см. [помощь с запуском](ИНСТРУКЦИЯ.md#troubleshooting).
@@ -152,14 +154,14 @@ TikTok, подпись запросов и публикацию. Для этих
 на Base UI**.
 
 Для запуска из исходников нужны **Python 3.14**, **Node.js 24** и системный
-WebView. Сборки проверяются на Windows, Linux, macOS Intel и Apple Silicon.
+WebView. Сборки проверяются на Windows x64, Linux x64 и macOS с Apple Silicon.
 
 | Документ | С чего начать |
 | :--- | :--- |
 | [Руководство разработчика](docs/development.md) | Окружение, запуск, стенд, проверки и сборка. |
 | [Архитектура](docs/architecture.md) | Границы клиента и сервиса, структура кода и хранение данных. |
 | [Участие в проекте](CONTRIBUTING.md) | Как сообщить об ошибке и подготовить pull request. |
-| [Выпуск версии](docs/releasing.md) | Проверки, заметки, тег и четыре готовых пакета. |
+| [Выпуск версии](docs/releasing.md) | Проверки, заметки, тег и три готовых пакета. |
 | [Устройство интерфейса](web/README.md) | Компоненты, темы, тексты и правила работы с UI. |
 
 ## Обратная связь
