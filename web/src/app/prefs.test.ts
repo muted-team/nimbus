@@ -36,3 +36,16 @@ it("keeps navigation and sidebar changes in memory when storage is full, then sa
   expect((await loadPrefs()).getState()).toMatchObject({ sidebarOpen: true, lastPath: "/media" })
   expect(saved.get("ttwa.language")).toBe("uk")
 })
+
+it("повреждённые настройки не заменяют методы навигации", async () => {
+  vi.stubGlobal("window", { localStorage: {
+    getItem: () => JSON.stringify({ state: {
+      lastPath: "/media", sidebarOpen: "false", setLastPath: null,
+    }, version: 0 }),
+    setItem: vi.fn(),
+  } })
+  const prefs = await loadPrefs()
+  expect(prefs.getState()).toMatchObject({ sidebarOpen: true, lastPath: "/media" })
+  prefs.getState().setLastPath("/logs")
+  expect(prefs.getState().lastPath).toBe("/logs")
+})

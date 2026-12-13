@@ -21,6 +21,15 @@ export const usePrefs = create<PrefsState>()(
     }),
     {
       name: "ttwa.prefs",
+      merge: (saved, current) => {
+        if (!saved || typeof saved !== "object") return current
+        const { sidebarOpen, lastPath } = saved as Partial<PrefsState>
+        return {
+          ...current,
+          sidebarOpen: typeof sidebarOpen === "boolean" ? sidebarOpen : current.sidebarOpen,
+          lastPath: typeof lastPath === "string" ? lastPath : current.lastPath,
+        }
+      },
       storage: createJSONStorage(() => {
         const storage = window.localStorage
         return {
