@@ -5,6 +5,7 @@ import platform
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -71,6 +72,30 @@ def assemble_installation(built: Path, destination: Path, target: str, version: 
     (destination / ".nimbus-bootstrap.json").write_text(json.dumps({"format": 1}) + "\n", encoding="ascii")
     (destination / ".nimbus-current").write_bytes((runtime_name + "\n").encode("ascii"))
 
+def strip_linux_debug(directory: Path) -> None:
+    """Remove DWARF only from the packaged copies. Never modify linked dependencies."""
+    from tools.release_files import elf_debug_sections
+
+    for path in directory.rglob("*"):
+        if path.is_symlink():
+            raise SystemExit(f"Unexpected symlink in Linux package: {path.name}")
+        if not path.is_file():
+            continue
+        with path.open("rb") as stream:
+            if stream.read(4) != b"\x7fELF":
+                continue
+        if not elf_debug_sections(path.read_bytes()):
+            continue
+        with tempfile.TemporaryDirectory(dir=directory.parent) as tmp:
+            output = Path(tmp) / path.name
+            subprocess.run(["objcopy", "--strip-debug", str(path), str(output)], check=True)
+            data = output.read_bytes()
+            if not data.startswith(b"\x7fELF") or elf_debug_sections(data):
+                raise SystemExit(f"Could not remove debug information: {path.name}")
+            shutil.copymode(path, output)
+            output.replace(path)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dry-run", action="store_true")
@@ -97,6 +122,7 @@ def main() -> int:
     output.mkdir(parents=True, exist_ok=True)
     if (output / "app.dist").exists() or (output / "app.app").exists():
         raise SystemExit("Build output already exists; use a clean checkout for a release")
+    subprocess.run([sys.executable, "tools/check_public_tree.py", "--ui"], cwd=ROOT, check=True)
     subprocess.run(command, cwd=ROOT, check=True)
     built = output / ("app.app" if target == "darwin" else "app.dist")
     # pywebview distributes support files for every OS; this client does not
@@ -105,9 +131,18 @@ def main() -> int:
         extra.unlink()
     destination = output / ("Nimbus.app" if target == "darwin" else "Nimbus v" + version)
     assemble_installation(built, destination, target, version)
+    if target == "linux":
+        strip_linux_debug(destination)
     archive = ROOT / "dist" / ("nimbus-" + version + "-" + target + "-" + platform.machine())
     archive.parent.mkdir(exist_ok=True)
-    shutil.make_archive(str(archive), "zip", root_dir=destination.parent, base_dir=destination.name)
+    from tools.check_package import check
+    with tempfile.TemporaryDirectory(dir=archive.parent) as tmp:
+        package = Path(shutil.make_archive(str(Path(tmp) / archive.name), "zip",
+                                           root_dir=destination.parent, base_dir=destination.name))
+        errors = check(package)
+        if errors:
+            raise SystemExit("\n".join(errors))
+        package.replace(str(archive) + ".zip")
     print("Built " + str(archive) + ".zip")
     return 0
 
