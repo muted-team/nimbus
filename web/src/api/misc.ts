@@ -31,7 +31,9 @@ export function useSettings() {
 
 export async function saveSettings(patch: SettingsPatch) {
   const res = await api.put<Settings>("api/settings", patch)
+  await queryClient.cancelQueries({ queryKey: keys.settings })
   queryClient.setQueryData(keys.settings, res)
+  if (patch.server !== undefined) void queryClient.resetQueries({ queryKey: keys.license })
   return res
 }
 

@@ -567,7 +567,8 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/license/avatar":
             from modules import remote
             try:
-                data, ctype = remote.owner_avatar()
+                query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+                data, ctype = remote.owner_avatar((query.get("v") or [None])[0])
                 self._bytes(data, ctype, "private, max-age=3600")
             except remote.RemoteError:
                 self._json({"error": "аватар не найден"}, 404)

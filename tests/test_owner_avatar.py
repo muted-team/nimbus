@@ -7,6 +7,22 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from modules import remote
 
 class OwnerAvatarTests(unittest.TestCase):
+    def setUp(self):
+        server = patch.object(remote, "base", return_value="https://fixture.invalid")
+        self.base = server.start()
+        self.addCleanup(server.stop)
+        self.addCleanup(remote._owner_avatar_cache.clear)
+
+    def test_avatar_cache_is_scoped_to_the_server_and_entire_key(self):
+        with patch.object(remote, "_get", return_value={"avatar_url": "/avatar/42"}):
+            first = remote.account("first-1234")["avatar_url"]
+            self.assertEqual(first, remote.account("first-1234")["avatar_url"])
+            self.assertNotEqual(first, remote.account("other-1234")["avatar_url"])
+            self.base.return_value = "https://other.invalid"
+            self.assertNotEqual(first, remote.account("first-1234")["avatar_url"])
+            with patch.object(remote, "key", return_value="first-1234"), self.assertRaises(remote.RemoteError):
+                remote.owner_avatar(first.split("?v=")[1])
+
     def test_account_preserves_avatar_from_existing_server(self):
         with patch.object(remote,'_get',return_value={'name':'fixture','avatar_url':'/avatar/42'}):
             self.assertTrue(remote.account('synthetic-key')['avatar_url'].startswith('api/license/avatar?v='))

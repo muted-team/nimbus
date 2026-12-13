@@ -21,8 +21,10 @@ export function useLicense() {
 /** Проверить ключ у сервера и сохранить; пустой — удалить. */
 export async function saveLicenseKey(key: string) {
   const res = await api.put<LicenseInfo>("api/license", { key })
+  // Запоздалый GET со старым ключом не должен заменить ответ на сохранение.
+  await queryClient.cancelQueries({ queryKey: keys.license })
   queryClient.setQueryData(keys.license, res)
-  void queryClient.invalidateQueries({ queryKey: keys.licenseHistory })
+  void queryClient.resetQueries({ queryKey: keys.licenseHistory })
   return res
 }
 
@@ -37,7 +39,8 @@ export function useLicenseHistory(enabled: boolean) {
           (pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : "")
       ),
     initialPageParam: "",
-    getNextPageParam: (last) => last.next || undefined,
+    getNextPageParam: (last, _pages, _param, params) =>
+      last.next && !params.includes(last.next) ? last.next : undefined,
     enabled,
   })
 }

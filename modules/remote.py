@@ -1,4 +1,5 @@
 """Nimbus service connection, account metadata and history."""
+import hashlib
 import ipaddress
 import os
 import threading
@@ -372,18 +373,30 @@ def _owner_avatar_url(value) -> str | None:
     return None
 
 
+_avatar_salt = os.urandom(32)
+
+
+def _avatar_version(token: str) -> str:
+    # Последние четыре знака ключа могут совпасть у разных владельцев.
+    data = (base() + "\0" + token).encode("utf-8")
+    return hashlib.blake2b(data, key=_avatar_salt, digest_size=16).hexdigest()
+
+
 _owner_avatar_cache = {}
 _owner_avatar_lock = threading.Lock()
 
 
-def owner_avatar() -> tuple[bytes, str]:
+def owner_avatar(version: str | None = None) -> tuple[bytes, str]:
     """Fetch the current owner's image once; never send the API key to the image host."""
-    identity = key()
     with _owner_avatar_lock:
+        token = key()
+        identity = _avatar_version(token)
+        if not token or version is not None and version != identity:
+            raise RemoteError("Аватар отсутствует", 404)
         hit = _owner_avatar_cache.get(identity)
         if hit and time.monotonic() - hit[0] < 3600:
             return hit[1], hit[2]
-        url = _owner_avatar_url(_get(ACCOUNT_PATH).get("avatar_url"))
+        url = _owner_avatar_url(_get(ACCOUNT_PATH, api_key=token).get("avatar_url"))
         if not url:
             raise RemoteError("Аватар отсутствует", 404)
         routes = _routes()
@@ -406,13 +419,14 @@ def owner_avatar() -> tuple[bytes, str]:
 
 def account(api_key: str = None) -> dict:
     """Состояние ключа: {key, status, balance, currency, name, expires_at}."""
-    data = _get(ACCOUNT_PATH, api_key=api_key)
-    return {"key": _masked(api_key if api_key is not None else key()),
+    token = api_key if api_key is not None else key()
+    data = _get(ACCOUNT_PATH, api_key=token)
+    return {"key": _masked(token),
             "status": data.get("status") or "active",
             "balance": data.get("balance"),
             "currency": data.get("currency") or "",
             "name": data.get("name") or "",
-            "avatar_url": ("api/license/avatar?v=" + urllib.parse.quote(_masked(api_key if api_key is not None else key()))
+            "avatar_url": ("api/license/avatar?v=" + _avatar_version(token)
                            if _owner_avatar_url(data.get("avatar_url")) else None),
             "expires_at": data.get("expires_at")}
 
