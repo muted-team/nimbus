@@ -844,7 +844,12 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"error": err or "ожидается JSON-объект"}, 400)
             return
         try:
-            self._json(remote.set_key(str(body.get("key") or "")))
+            if not isinstance(body.get("key"), str):
+                self._json({"error": "ожидается ключ"}, 400)
+                return
+            self._json(remote.set_key(body["key"]))
+        except OSError:
+            self._json({"error": "не удалось сохранить ключ в config.json"}, 500)
         except remote.RemoteError as exc:
             self._json({"error": str(exc)}, 400)
 
@@ -907,17 +912,17 @@ class Handler(BaseHTTPRequestHandler):
             if body["browser_profile"] not in client_device.BROWSER_PROFILES:
                 self._json({"error": "неподдерживаемый профиль браузера"}, 400)
                 return
-        if "server" in body:
-            # свой адрес нашего сервера — пишем как ввели; отвечает ли он,
-            # «Настройки» смотрят отдельно (GET /api/server/check)
-            from modules import remote
-            try:
-                url = remote.set_server(str(body.get("server") or ""))
-            except remote.RemoteError as exc:
-                self._json({"error": str(exc)}, 400)
-                return
-            print(f"[settings] сервер: {url}")
         patch = {}
+        if "server" in body:
+            from modules import remote
+            text = body["server"]
+            try:
+                if not isinstance(text, str):
+                    raise ValueError
+                patch["server_url"] = remote.normalize_server(text) if text.strip() else ""
+            except ValueError:
+                self._json({"error": "неверный адрес"}, 400)
+                return
         if "execution_modes" in body:
             from modules import execution
             modes = body["execution_modes"]

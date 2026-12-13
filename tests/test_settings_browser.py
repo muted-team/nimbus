@@ -18,7 +18,7 @@ with patch.object(config, "get", side_effect=lambda name, default=None: default)
 def settings_handler(config, modules):
     tree = ast.parse((ROOT / "main.py").read_text(encoding="utf-8"))
     methods = [node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)
-               and node.name in ("_api_settings_put", "_commit_settings", "_settings_payload")]
+               and node.name in ("_api_license_put", "_api_settings_put", "_commit_settings", "_settings_payload")]
     scope = {"config": config, "phone_links": lambda port: [], "_network_settings_lock": threading.RLock()}
     with patch.dict("sys.modules", {"modules": modules}):
         for method in methods:
@@ -77,6 +77,36 @@ class BrowserSettingsTest(unittest.TestCase):
         status, _ = self.put({"browser_profile": "invalid", "port": 9999})
         self.assertEqual(status, 400)
         self.assertEqual(self.cfg, before)
+
+    def test_server_change_is_atomic_with_the_other_settings(self):
+        from modules import remote
+        self.modules.remote = remote
+        with patch.object(remote.config, "update", side_effect=self.update), patch.object(remote, "base", return_value=""):
+            before = dict(self.cfg)
+            self.assertEqual(self.put({"server": "fixture.invalid", "port": 0})[0], 400)
+            self.assertEqual(self.cfg, before)
+            for invalid in ("https://user@fixture.invalid", "bad host", "fixture.invalid:0", "host#fragment", [], None):
+                self.assertEqual(self.put({"server": invalid, "port": 9999})[0], 400)
+                self.assertEqual(self.cfg, before)
+            self.assertEqual(self.put({"server": "fixture.invalid:8443/", "port": 9999})[0], 200)
+            self.assertEqual(self.cfg["server_url"], "https://fixture.invalid:8443")
+            self.assertEqual(self.cfg["port"], 9999)
+            self.assertEqual(self.put({"server": ""})[0], 200)
+            self.assertEqual(self.cfg["server_url"], "")
+
+    def test_missing_or_malformed_key_does_not_remove_saved_license(self):
+        from unittest.mock import Mock
+        self.modules.remote.set_key = Mock(return_value={})
+        for body in ({}, {"key": None}, {"key": False}, {"key": []}):
+            self.handler._read_json = lambda body=body: (body, None)
+            with patch.dict("sys.modules", {"modules": self.modules}):
+                self.methods["_api_license_put"](self.handler)
+            self.assertEqual(self.response[0], 400)
+        self.modules.remote.set_key.assert_not_called()
+        self.handler._read_json = lambda: ({"key": ""}, None)
+        with patch.dict("sys.modules", {"modules": self.modules}):
+            self.methods["_api_license_put"](self.handler)
+        self.modules.remote.set_key.assert_called_once_with("")
 
     def test_password_changes_cannot_be_combined_with_any_other_setting(self):
         from unittest.mock import Mock

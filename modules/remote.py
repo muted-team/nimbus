@@ -58,12 +58,10 @@ def normalize_server(text: str) -> str:
     if "://" not in text:
         text = "https://" + text
     u = urllib.parse.urlsplit(text)
-    if u.scheme not in ("http", "https") or not u.hostname or u.path or u.query:
+    if (u.scheme not in ("http", "https") or not u.hostname or u.path
+            or u.username is not None or u.netloc.endswith(":") or u.port == 0
+            or any(c.isspace() or c in "\\?#" or ord(c) < 32 or ord(c) == 127 for c in text)):
         raise ValueError("неверный адрес")
-    try:
-        u.port  # noqa: B018 — бросит на кривом порте
-    except ValueError as exc:
-        raise ValueError("неверный адрес") from exc
     return f"{u.scheme}://{u.netloc}"
 
 
