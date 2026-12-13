@@ -281,8 +281,10 @@ class Updater:
                     or {p.name for p in (unpacked / "runtimes").iterdir()} != {expected_runtime}
                     or not (runtime / "ui" / "index.html").is_file()):
                 raise UpdateError("Неполный или несовместимый пакет обновления")
-            bootstrap._plain(unpacked / bootstrap.launcher_name())
+            launcher = bootstrap._plain(unpacked / bootstrap.launcher_name())
             executable = runtime / bootstrap.executable_name()
+            if any(path.stat().st_size == 0 for path in (launcher, executable, runtime / "ui" / "index.html")):
+                raise UpdateError("В пакете обновления пустой файл запуска или интерфейса")
             if not self.target.startswith("win32"):
                 executable.chmod(0o755)
             self._staged_inventory = runtime_inventory(runtime)

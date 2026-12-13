@@ -248,19 +248,32 @@ class UpdatesTests(unittest.TestCase):
         executable.write_bytes(b"current executable")
         return root, u.Updater(root, "1.0.2", True, "linux-x86_64", guarded=True, executable=executable)
 
-    def package(self, pointer="runtime-v1.0.3"):
+    def package(self, pointer="runtime-v1.0.3", *, launcher=b"new launcher (never overwrite existing)",
+                executable=b"new runtime", ui=b"ui"):
         from modules import bootstrap
         archive = io.BytesIO()
         with zipfile.ZipFile(archive, "w") as z:
             top = "Nimbus v1.0.3/"
-            z.writestr(top + bootstrap.launcher_name(), b"new launcher (never overwrite existing)")
+            z.writestr(top + bootstrap.launcher_name(), launcher)
             z.writestr(top + bootstrap.MARKER, '{"format":1}')
             z.writestr(top + bootstrap.POINTER, pointer + "\n")
             runtime = top + "runtimes/runtime-v1.0.3/"
             z.writestr(runtime + bootstrap.RUNTIME_MARKER, '{"format":1,"version":"1.0.3"}')
-            z.writestr(runtime + bootstrap.executable_name(), b"new runtime")
-            z.writestr(runtime + "ui/index.html", b"ui")
+            z.writestr(runtime + bootstrap.executable_name(), executable)
+            z.writestr(runtime + "ui/index.html", ui)
         return archive.getvalue()
+
+    def test_empty_package_entries_cannot_be_staged(self):
+        for field in ("launcher", "executable", "ui"):
+            with self.subTest(field=field), tempfile.TemporaryDirectory() as folder:
+                root, updater = self.installation(folder)
+                data = self.package(**{field: b""})
+                with (patch.object(u, "fetch_json", return_value=release(data=data)),
+                      patch.object(u.urllib.request, "urlopen", return_value=io.BytesIO(data)),
+                      self.assertRaises(u.UpdateError)):
+                    updater.prepare()
+                self.assertFalse(updater.status()["can_restart"])
+                self.assertFalse(list(root.glob(".nimbus-update-*")))
 
     def test_download_verify_guarded_stage_without_publishing_or_data_changes(self):
         from modules import bootstrap
