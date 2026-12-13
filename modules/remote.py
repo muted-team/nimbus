@@ -243,10 +243,12 @@ def _registration(path: str) -> bool:
 
 def _protected(method: str, path: str) -> bool:
     """Вход, загрузка, публикация, изменение профиля, удаление и выход отправляются без повтора."""
-    return method.upper() == "POST" and (path.rstrip("/") in ("/v1/login", "/v2/login", "/v3/browser/login", "/v2/legacy/login")
-                                        or _registration(path)
-                                        or (path.startswith("/v3/browser/jobs/") and path.rstrip("/").endswith("/cancel"))
-                                        or path.rstrip("/").endswith(("/publish", "/upload", "/posts/delete", "/logout", "/profile/update")))
+    path = path.rstrip("/")
+    return method.upper() == "POST" and (
+        _registration(path)
+        or (path.startswith("/v3/browser/jobs/") and path.endswith("/cancel"))
+        or path.endswith(("/login", "/publish", "/upload", "/posts/delete", "/logout", "/profile/update"))
+    )
 
 
 def request(method: str, path: str, params: dict = None, json: dict = None,

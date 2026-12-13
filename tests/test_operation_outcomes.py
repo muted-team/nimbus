@@ -172,8 +172,8 @@ class OperationOutcomesTests(unittest.TestCase):
         failed.assert_called_once()
         held.release.assert_called_once()
 
-    def test_profile_update_dispatches_once_without_redirects(self):
-        for path in ("/v1/profile/update", "/v2/profile/update"):
+    def test_login_and_profile_update_dispatch_once_without_redirects(self):
+        for path in ("/v1/profile/update", "/v2/profile/update", "/v2/mode2/login", "/v2/legacy/login/"):
             for status in (503, 409, 307, 308):
                 response = SimpleNamespace(status_code=status, headers={},
                                            json=lambda: {"detail": "synthetic refusal"})
@@ -189,11 +189,11 @@ class OperationOutcomesTests(unittest.TestCase):
                     self.assertIs(send.call_args.kwargs.get("allow_redirects"), False)
                     sleep.assert_not_called()
 
-    def test_profile_update_does_not_replay_stale_state(self):
+    def test_login_and_profile_update_do_not_replay_stale_state(self):
         username = "synthetic.user"
         auth = cloud.state_file(username)
         kept = cloud.session_manager.device_state_file(username)
-        for path in ("/v1/profile/update", "/v2/profile/update"):
+        for path in ("/v1/profile/update", "/v2/profile/update", "/v2/mode2/login", "/v2/legacy/login/"):
             with self.subTest(path=path):
                 auth.write_text("old-auth")
                 kept.write_text("old-kept")
