@@ -1,123 +1,152 @@
-import { useLanguage } from "@/lib/i18n"
-import { useState } from "react"
-import { CircleCheckIcon, CircleXIcon } from "lucide-react"
+import { useEffect, useState } from "react"
+import { CircleCheckIcon, CircleXIcon, CopyIcon, RefreshCwIcon } from "lucide-react"
 
 import { errorText } from "@/api/client"
-import { recheckServer, saveSettings, useServerCheck } from "@/api/misc"
-import type { Settings } from "@/api/types"
+import { saveSettings, useChangelog, useServerCheck } from "@/api/misc"
+import type { BrowserProfile, ServerCheck, Settings } from "@/api/types"
+import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { useAutosave } from "@/hooks/use-autosave"
+import { t, useLanguage } from "@/lib/i18n"
+import { copyWithToast } from "@/lib/native"
 
-import { SERVER_LABEL } from "./labels"
+import { BROWSER_LABEL, SERVER_LABEL } from "./labels"
+import { serverReport } from "./server-report"
 import { SettingRow, SettingsGroup } from "./settings-row"
 
-type Status =
-  | { state: "idle" }
-  | { state: "checking" }
-  | { state: "ok"; ms: number }
-  | { state: "fail"; error: string }
+interface Props {
+  server: Settings["server"]
+  active: BrowserProfile
+  selected: BrowserProfile
+}
 
-/* Адрес нашего сервера и его доступность. Адрес сохраняется сам — после
-   паузы в наборе или по Enter; следом идёт проверка соединения. Любая правка
-   поля сбрасывает статус: он относится к записанному адресу, а не к тому,
-   что набирается сейчас. Пустое поле — сервер по умолчанию. */
-export function ServerPanel({ server }: { server: Settings["server"] }) {
+export function ServerPanel({ server, active, selected }: Props) {
   useLanguage()
-  const [value, setValue] = useState(server.url)
-  // поле правят — статус записанного адреса к набранному не относится
-  const [dirty, setDirty] = useState(false)
-  const [saveError, setSaveError] = useState<string | null>(null)
-  const check = useServerCheck()
+  const [draft, setDraft] = useState<string | null>(null)
+  const [failure, setFailure] = useState<{ value: string; error: string } | null>(null)
+  const check = useServerCheck(server.url)
+  const client = useChangelog()
 
-  const { saving, flush } = useAutosave(
-    value,
-    async (v) => {
-      const next = v.trim()
-      // то же, что записано, или пустое при встроенном — слать нечего
-      if (next === server.url || (!next && !server.custom)) {
-        setDirty(false)
-        return
+  // Проверка привязана к сохранённому адресу. Поздний ответ не сбрасывает новую правку.
+  const { saving, flush, markSaved } = useAutosave(
+    draft,
+    async (value) => {
+      if (value === null) return
+      const next = value.trim()
+      if (next !== server.url && (next || server.custom)) {
+        await saveSettings({ server: next })
       }
-      await saveSettings({ server: next })
-      setDirty(false)
-      await recheckServer()
+      setDraft((current) => current === value ? null : current)
+      setFailure(null)
     },
     {
       delay: 800,
+      enabled: draft !== null,
       onError: (error) => {
-        setDirty(false)
-        setSaveError(errorText(error))
+        if (draft !== null) {
+          const message = error instanceof Error ? t(error.message) : error
+          setFailure({ value: draft, error: errorText(message) })
+        }
       },
     }
   )
 
-  const change = (next: string) => {
-    setValue(next)
-    setDirty(true)
-    setSaveError(null)
-  }
+  useEffect(() => {
+    if (draft === null) markSaved(null)
+  }, [draft, markSaved])
 
-  const status: Status = dirty
-    ? { state: "idle" }
-    : saving || check.isFetching
-      ? { state: "checking" }
-      : saveError
-        ? { state: "fail", error: saveError }
-        : check.isError
-          ? { state: "fail", error: errorText(check.error) }
-          : check.data?.ok
-            ? { state: "ok", ms: check.data.ms }
-            : check.data
-              ? { state: "fail", error: errorText(check.data.error) }
-              : { state: "idle" }
+  const editing = draft !== null
+  const busy = saving || check.isFetching
+  const result = !editing && !busy && !check.isError ? check.data : undefined
+  const error = editing
+    ? failure?.value === draft ? failure.error : null
+    : check.isError ? errorText(check.error) : result && !result.ok ? t(result.error) : null
 
   return (
     <SettingsGroup title={SERVER_LABEL.title}>
       <SettingRow label={SERVER_LABEL.address} htmlFor="settings-server">
         <Input
           id="settings-server"
-          value={value}
+          value={draft ?? server.url}
           placeholder={server.default}
-          onChange={(e) => change(e.target.value)}
+          onChange={(e) => {
+            setDraft(e.target.value)
+            setFailure(null)
+          }}
           onKeyDown={(e) => {
             if (e.key === "Enter") void flush()
           }}
           autoComplete="off"
           spellCheck={false}
         />
-        <ServerStatus status={status} />
+        <div role="status" className="flex min-h-5 w-full flex-col gap-1 text-xs">
+          {busy && (!editing || saving) ? (
+            <span className="flex items-center gap-2 text-muted-foreground">
+              <Spinner className="size-3.5" /> {SERVER_LABEL.checking}
+            </span>
+          ) : error ? (
+            <span className="flex items-center gap-2 text-destructive">
+              <CircleXIcon className="size-3.5 shrink-0" />
+              {editing ? error : `${SERVER_LABEL.fail}: ${error}`}
+            </span>
+          ) : result?.ok ? (
+            <ServerStatus result={result} active={active} selected={selected} />
+          ) : null}
+        </div>
+        <Button
+          type="button" size="sm" variant="outline"
+          disabled={busy || (editing && !error)}
+          onClick={() => editing ? void flush() : void check.refetch()}
+        >
+          <RefreshCwIcon /> {editing && error ? t("Повторить") : t("Проверить связь")}
+        </Button>
+        {result && (
+          <Button
+            type="button" size="sm" variant="ghost"
+            title={t("Без адреса, ключа и данных аккаунтов")}
+            onClick={() => void copyWithToast(serverReport(result, client.data?.version, active, selected))}
+          >
+            <CopyIcon /> {t("Скопировать отчёт")}
+          </Button>
+        )}
       </SettingRow>
     </SettingsGroup>
   )
 }
 
-function ServerStatus({ status }: { status: Status }) {
-  useLanguage()
-  // высота строки держится и без статуса — панель не прыгает при наборе
+function ServerStatus({ result, active, selected }: Omit<Props, "server"> & {
+  result: Extract<ServerCheck, { ok: true }>
+}) {
+  const { profiles, version, ms } = result
   return (
-    <div className="flex min-h-5 w-full items-center gap-2 text-xs">
-      {status.state === "checking" ? (
+    <>
+      <span className="flex items-center gap-2">
+        <CircleCheckIcon className="size-3.5 shrink-0 text-success" />
+        {SERVER_LABEL.ok}
+        <span className="text-muted-foreground tabular">
+          {version && `v${version} `}· {ms} {SERVER_LABEL.ms}
+        </span>
+      </span>
+      {!profiles ? (
+        <span className="text-muted-foreground">{t("Сервер не сообщил, какие профили поддерживает.")}</span>
+      ) : (
         <>
-          <Spinner className="size-3.5" />
-          <span className="text-muted-foreground">{SERVER_LABEL.checking}</span>
+          {profiles.includes(active) ? (
+            <span>{t("Активный профиль {0} поддерживается", [BROWSER_LABEL[active]])}</span>
+          ) : (
+            <span className="text-destructive">{t("Сервер не поддерживает активный профиль {0}", [BROWSER_LABEL[active]])}</span>
+          )}
+          {selected !== active && !profiles.includes(selected) && (
+            <span className="text-destructive">{t("После перезапуска сервер не поддержит выбранный профиль {0}", [BROWSER_LABEL[selected]])}</span>
+          )}
+          {profiles.length > 0 && !profiles.includes(selected) && (
+            <span className="text-muted-foreground">
+              {t("Поддерживаемые профили")}: {profiles.map((p) => BROWSER_LABEL[p]).join(", ")}
+            </span>
+          )}
         </>
-      ) : status.state === "ok" ? (
-        <>
-          <CircleCheckIcon className="size-3.5 text-success" />
-          <span>{SERVER_LABEL.ok}</span>
-          <span className="text-muted-foreground tabular">
-            · {status.ms} {SERVER_LABEL.ms}
-          </span>
-        </>
-      ) : status.state === "fail" ? (
-        <>
-          <CircleXIcon className="size-3.5 text-destructive" />
-          <span className="text-destructive">
-            {SERVER_LABEL.fail}: {status.error}
-          </span>
-        </>
-      ) : null}
-    </div>
+      )}
+    </>
   )
 }

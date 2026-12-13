@@ -2,6 +2,7 @@
 import hashlib
 import ipaddress
 import os
+import re
 import threading
 import time
 import urllib.parse
@@ -199,22 +200,33 @@ def _send(method: str, url: str, proxy: str | None = None, **kw):
 
 
 def ping(url: str = None) -> dict:
-    """Доступен ли наш сервер: GET /v1/health. {ok, ms} или {ok: False,
-    error} — текст для человека. Никогда не бросает: это статус, не отказ."""
+    """Доступность, задержка и необязательные сведения о совместимости без ключа."""
     url = url or base()
     t0 = time.monotonic()
     try:
-        r = _send("GET", url + "/v1/health", timeout=(5, 10), verify=_verify(url))
-        ok = r.status_code == 200 and bool(r.json().get("ok"))
+        r = _send("GET", url + "/v1/health", params={"details": "1"},
+                  timeout=(5, 10), verify=_verify(url), allow_redirects=False)
+        body = r.json() if r.status_code == 200 else None
     except Exception as exc:  # noqa: BLE001
         # сертификат не наш — значит, и сервер не наш: для человека это одно
         name = type(exc).__name__
         why = ("не наш сервер" if "Certificate" in name or "SSL" in name
                else "не отвечает")
         return {"ok": False, "error": why}
-    if not ok:
+    if not isinstance(body, dict) or body.get("ok") is not True:
         return {"ok": False, "error": "не наш сервер"}
-    return {"ok": True, "ms": round((time.monotonic() - t0) * 1000)}
+    result = {"ok": True, "ms": round((time.monotonic() - t0) * 1000)}
+    details = body.get("capabilities")
+    if isinstance(details, dict):
+        version = details.get("version")
+        if isinstance(version, str) and re.fullmatch(r"[0-9]{1,6}(?:\.[0-9]{1,6}){2}", version):
+            result["version"] = version
+        profiles = details.get("api_profiles")
+        if (isinstance(profiles, list) and 0 < len(profiles) <= 64
+                and all(isinstance(item, str) and item for item in profiles)):
+            from .client_device import BROWSER_PROFILES
+            result["profiles"] = [name for name in BROWSER_PROFILES if name in profiles]
+    return result
 
 
 def set_server(text: str) -> str:

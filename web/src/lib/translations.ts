@@ -2214,6 +2214,15 @@ export const messages: Record<string, { en: string; uk: string }> = {
     "en": "Server",
     "uk": "Сервер"
   },
+  "Проверить связь": {"en": "Check connection", "uk": "Перевірити зв’язок"},
+  "не наш сервер": {"en": "unexpected server response", "uk": "неочікувана відповідь сервера"},
+  "неверный адрес": {"en": "invalid address", "uk": "неправильна адреса"},
+  "Сервер не сообщил, какие профили поддерживает.": {"en": "The server did not report supported profiles.", "uk": "Сервер не повідомив, які профілі підтримує."},
+  "Активный профиль {0} поддерживается": {"en": "Active profile {0} is supported", "uk": "Активний профіль {0} підтримується"},
+  "Сервер не поддерживает активный профиль {0}": {"en": "The server does not support the active profile {0}", "uk": "Сервер не підтримує активний профіль {0}"},
+  "После перезапуска сервер не поддержит выбранный профиль {0}": {"en": "The selected profile {0} will be unsupported after restart", "uk": "Після перезапуску сервер не підтримуватиме вибраний профіль {0}"},
+  "Поддерживаемые профили": {"en": "Supported profiles", "uk": "Підтримувані профілі"},
+  "Без адреса, ключа и данных аккаунтов": {"en": "Excludes server address, key and account data", "uk": "Без адреси, ключа й даних акаунтів"},
   "Проверяю соединение": {
     "en": "Checking connection",
     "uk": "Перевіряю з’єднання"

@@ -344,7 +344,9 @@ export interface Settings {
 }
 
 /** GET /api/server/check: доступен — задержка, нет — причина для человека */
-export type ServerCheck = { ok: true; ms: number } | { ok: false; error: string }
+export type ServerCheck =
+  | { ok: true; ms: number; version?: string; profiles?: BrowserProfile[] }
+  | { ok: false; error: string }
 
 export type SettingsPatch = Partial<
   Pick<Settings, "threads" | "proxy_on_death" | "server_wait_min" | "port" | "host" | "browser_profile" | "execution_modes" | "browser_visibility">

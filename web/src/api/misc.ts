@@ -38,18 +38,15 @@ export async function saveSettings(patch: SettingsPatch) {
 }
 
 /** Доступен ли наш сервер по текущему адресу — при каждом заходе в раздел. */
-export function useServerCheck() {
+export function useServerCheck(url: string) {
   return useQuery({
-    queryKey: keys.serverCheck,
+    queryKey: [...keys.serverCheck, url],
     queryFn: () => api.get<ServerCheck>("api/server/check"),
     staleTime: 0,
     refetchOnMount: "always",
     retry: false,
   })
 }
-
-/** Адрес поменялся — проверить заново. */
-export const recheckServer = () => queryClient.invalidateQueries({ queryKey: keys.serverCheck })
 
 /* ── вход по паролю (сервер, открытый по ссылке) ─────────────────────── */
 

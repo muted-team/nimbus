@@ -31,7 +31,6 @@ const clamp = (n: number, min: number, max: number) => Math.min(Math.max(n, min)
 
 export default function SettingsPage() {
   useLanguage()
-  useLanguage()
   const query = useSettings()
 
   return (
@@ -165,7 +164,11 @@ function SettingsForm({ settings }: { settings: Settings }) {
           onBlur: port.onBlur,
         }}
       />
-      <ServerPanel server={settings.server} />
+      <ServerPanel
+        server={settings.server}
+        active={settings.browser_profile_active}
+        selected={settings.browser_profile}
+      />
       <ClientUpdates />
     </>
   )

@@ -959,7 +959,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.wfile.write(data)
                 return
             if path == "/api/server/check":
-                return self._json({"ok": True, "ms": 48})
+                return self._json({"ok": True, "ms": 48, "version": "1.1.6",
+                                   "profiles": DATA.settings["browser_profiles"]})
             if path == "/api/license":
                 return self._json(LICENSE)
             if path == "/api/license/history":
