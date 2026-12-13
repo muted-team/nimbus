@@ -7,6 +7,7 @@ const NBSP_THIN = " "
 
 /** 5117.5599999 -> "5 117,56"; 44000 -> "44 000"; 1.005 -> "1,01". */
 export function fmtDec(n: number): string {
+  if (!Number.isFinite(n) || Math.abs(n) >= 1e21) return "—"
   const [intPart, frac] = Math.abs(n).toFixed(6).split(".")
   let whole = Number(intPart)
   let cents = Number(frac.slice(0, 2)) + (Number(frac.charAt(2)) >= 5 ? 1 : 0)
@@ -21,7 +22,8 @@ export function fmtDec(n: number): string {
 
 /** Со знаком: сразу видно, в какую сторону увело. */
 export function fmtSigned(n: number): string {
-  return (n > 0 ? "+" : "") + fmtDec(n)
+  const formatted = fmtDec(n)
+  return n > 0 && formatted !== "—" && formatted !== "0" ? "+" + formatted : formatted
 }
 
 /** Целое с разрядами: 12500 -> "12 500". */

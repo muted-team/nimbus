@@ -91,3 +91,10 @@ describe("fmtSpan", () => {
     expect(fmtSpan(3_600_000)).toBe("1 ч")
   })
 })
+
+it("не падает при нечисловом балансе и суммах в экспоненциальной записи", () => {
+  for (const value of [NaN, Infinity, -Infinity, 1e21]) {
+    expect(fmtDec(value)).toBe("—")
+    expect(fmtSigned(value)).toBe("—")
+  }
+})
