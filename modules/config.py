@@ -170,9 +170,10 @@ def _cached_copy(key):
     return None if text is None else json.loads(text)
 
 
-def load() -> dict:
+def load(*, for_update: bool = False) -> dict:
     """Текущий конфиг. Файл читается заново, когда он изменился (см. кеш выше).
-    Нет файла — создаёт. Каждый вызов возвращает новый объект."""
+    Нет файла — создаёт. Каждый вызов возвращает новый объект.
+    Перед записью читаем с диска и не подменяем повреждённый файл дефолтами."""
     global _cache_key, _cache_text
     target = paths.here(CONFIG_FILE)
     try:
@@ -180,16 +181,31 @@ def load() -> dict:
         key = (str(target), st.st_mtime_ns, st.st_size)
     except OSError:
         st = key = None
-    if key is not None:
+    if key is not None and not for_update:
         hit = _cached_copy(key)
         if hit is not None:
             return hit
     with _cache_lock:
         gen = _cache_gen
+    missing = False
     try:
         raw = json.loads(target.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except FileNotFoundError:
+        if for_update and st is not None:
+            raise OSError("config.json исчез во время чтения") from None
+        missing = True
         raw = None
+    except OSError:
+        if for_update:
+            raise
+        raw = None
+    except (ValueError, RecursionError):
+        if for_update:
+            raise OSError("не удалось разобрать config.json") from None
+        raw = None
+    else:
+        if for_update and not isinstance(raw, dict):
+            raise OSError("в config.json ожидается объект")
     # _merge отдаёт вложенные значения дефолтов тем же объектом: прогоняем через
     # текст, чтобы правка результата не доходила до DEFAULTS
     text = json.dumps(_merge(DEFAULTS, raw if isinstance(raw, dict) else {}),
@@ -200,12 +216,14 @@ def load() -> dict:
         with _cache_lock:
             if gen == _cache_gen:
                 _cache_key, _cache_text = key, text
-    if not target.exists():
-        # первое обращение: фиксируем дефолты, чтобы их можно было править
-        try:
-            save(cfg)
-        except OSError:
-            pass  # корень недоступен на запись — работаем на дефолтах
+    if missing and not for_update:
+        # Пока шло первое чтение, другой поток мог уже сохранить настройки.
+        with _write_lock:
+            try:
+                if not target.exists():
+                    save(cfg)
+            except OSError:
+                pass
     return cfg
 
 
@@ -236,8 +254,7 @@ def _write_text_atomic(path, text: str, *, retries: int, on_error: str) -> None:
     потом решение по `on_error`:
       "raise"  — убрать временный файл и поднять OSError: как рассказать о сбое,
                  решает вызывающий (accounts.json, отчёт прохода);
-      "direct" — записать поверх финального файла напрямую: работа на дефолтах
-                 хуже риска половины файла (config.json);
+      "direct" — разрешить прямую запись для второстепенного файла;
       "ignore" — убрать временный файл и промолчать: запись этого файла не важнее
                  работы вызывающего.
     """
@@ -278,11 +295,9 @@ def save(cfg: dict) -> None:
     оставляла полфайла, load() видел битый JSON и молча работал на дефолтах —
     без прокси, пароля и формы публикации.
 
-    Подмена отказывает, пока файл в этот миг читает другой поток, — повторы
-    внутри помощника; если так и не прошла, конфиг дописывается поверх: работа
-    на дефолтах без прокси и пароля хуже риска половины файла."""
+    При неудачной подмене сохраняем исходный файл и сообщаем об ошибке."""
     text = json.dumps(cfg, indent=2, ensure_ascii=False) + "\n"
-    write_text_atomic(paths.here(CONFIG_FILE), text, on_error="direct")
+    write_text_atomic(paths.here(CONFIG_FILE), text)
 
 
 def update(partial: dict, replace=()) -> dict:
@@ -297,7 +312,7 @@ def update(partial: dict, replace=()) -> dict:
     (proxy_rotate_urls: удалённая строка прокси должна унести свою ссылку,
     а глубокое слияние оставило бы её в конфиге навсегда)."""
     with _write_lock:
-        cfg = load()
+        cfg = load(for_update=True)
         for key in replace or ():
             cfg.pop(key, None)
         cfg = _merge(cfg, partial if isinstance(partial, dict) else {})
