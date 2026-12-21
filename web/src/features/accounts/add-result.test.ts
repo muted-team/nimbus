@@ -63,4 +63,17 @@ describe("тост вставки списка", () => {
     expect(replacedWords(["password", "avatar"])).toEqual(["пароль"])
     expect(addedToast(res({ updated: [{ username: "a", replaced: ["secret"] }] }))?.lines).toBeUndefined()
   })
+
+  it("поля OAuth2 для почты переводятся в понятные слова", () => {
+    expect(replacedWords(["refresh_token", "client_id"])).toEqual(["refresh token", "client ID"])
+    const t = addedToast(
+      res({
+        updated: [{ username: "a", replaced: ["email", "refresh_token", "client_id"] }],
+      })
+    )
+    expect(t).toEqual({
+      text: "Обновлено аккаунтов: 1.",
+      lines: ["Заменены: почта, refresh token, client ID."],
+    })
+  })
 })

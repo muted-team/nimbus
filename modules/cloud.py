@@ -396,6 +396,9 @@ def login(acc: dict, proxy: str) -> dict:
     proxy = _account_proxy(u, proxy)
     body = {k: acc.get(k) or "" for k in
             ("username", "password", "totp_secret", "email", "email_password")}
+    for k in ("refresh_token", "client_id"):
+        if acc.get(k):
+            body[k] = acc[k]
 
     kept = session_manager.device_state_file(u)
     had_auth_state = False

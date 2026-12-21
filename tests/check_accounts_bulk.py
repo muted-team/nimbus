@@ -24,6 +24,10 @@ configure_console()
 
 T16 = "JBSWY3DPEHPK3PXP"
 T26 = "KRSXG5CTMVRXEZLU"
+RT1 = "M.C501_BAY.0.U.-syntheticRefreshTokenOne1234567890"
+RT2 = "M.C501_BAY.0.U.-syntheticRefreshTokenTwo0987654321"
+CID1 = "11111111-2222-3333-4444-555555555555"
+CID2 = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
 
 failures = []
 
@@ -99,6 +103,44 @@ expect("в errors только line и reason",
        all(set(e) == {"line", "reason"} for e in second["errors"]), str(second["errors"]))
 expect("содержимого строк с секретами в ответе нет",
        "NewPass99" not in blob and T16 not in blob and T26 not in blob, blob)
+
+# 6. смешанный пакет: старые + новые OAuth2-форматы + комментарии + пустые + битая строка
+mixed = accounts.add_accounts_bulk("\n".join([
+    "# комментарий пропускается",
+    "",
+    f"oauth.box@example.invalid:MailPass!1:oauth_user:TtPass!2:{RT1}:{CID1}",
+    f"oauth.only@example.invalid:oauth_only:TtPass!3:{RT2}:{CID2}",
+    f"mail=labeled@example.invalid; username=labeled_user; password=LabPass!4; refresh_token={RT1}; client_id={CID1}",
+    f"broken@example.invalid:MailPass!9:bad_oauth:SecretPass!9:{RT2}",
+]))
+expect("смешанный пакет: добавлены 3 аккаунта",
+       mixed["added"] == ["oauth_user", "oauth_only", "labeled_user"], str(mixed["added"]))
+expect("смешанный пакет: ошибка только на 6-й строке (неполный OAuth)",
+       [e["line"] for e in mixed["errors"]] == [6], str(mixed["errors"]))
+mixed_blob = json.dumps(mixed, ensure_ascii=False)
+expect("смешанный пакет: секреты и refresh_token не утекли в ответ",
+       RT1 not in mixed_blob and RT2 not in mixed_blob and CID1 not in mixed_blob
+       and "SecretPass!9" not in mixed_blob and "MailPass!9" not in mixed_blob, mixed_blob)
+
+rows = stored()
+expect("oauth_only сохранён с refresh_token и client_id",
+       rows["oauth_only"].get("refresh_token") == RT2 and rows["oauth_only"].get("client_id") == CID2)
+
+# list_accounts: has_email=True для OAuth-only аккаунта без email_password
+listed = {a["username"]: a for a in accounts.list_accounts()}
+expect("has_email=True для OAuth-only аккаунта",
+       listed["oauth_only"]["has_email"] is True, str(listed["oauth_only"]))
+expect("list_accounts не содержит refresh_token или client_id",
+       "refresh_token" not in listed["oauth_only"] and "client_id" not in listed["oauth_only"])
+
+# 7. обновление короткой строкой сохраняет refresh_token и client_id
+short_update = accounts.add_accounts_bulk("oauth_only:NewTtPass!3")
+expect("короткое обновление oauth_only в updated",
+       short_update.get("updated") == [{"username": "oauth_only", "replaced": ["password"]}],
+       str(short_update))
+rows = stored()
+expect("refresh_token и client_id сохранились после короткого обновления",
+       rows["oauth_only"].get("refresh_token") == RT2 and rows["oauth_only"].get("client_id") == CID2)
 
 print()
 if failures:

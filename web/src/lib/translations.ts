@@ -582,6 +582,14 @@ export const messages: Record<string, { en: string; uk: string }> = {
     "en": "Email password",
     "uk": "Пароль пошти"
   },
+  "Refresh token": {
+    "en": "Refresh token",
+    "uk": "Refresh token"
+  },
+  "Client ID": {
+    "en": "Client ID",
+    "uk": "Client ID"
+  },
   "нет": {
     "en": "none",
     "uk": "немає"
@@ -825,6 +833,14 @@ export const messages: Record<string, { en: string; uk: string }> = {
   "пароль почты": {
     "en": "email password",
     "uk": "пароль пошти"
+  },
+  "refresh token": {
+    "en": "refresh token",
+    "uk": "refresh token"
+  },
+  "client ID": {
+    "en": "client ID",
+    "uk": "client ID"
   },
   "вход": {
     "en": "login",
@@ -2494,6 +2510,10 @@ export const messages: Record<string, { en: string; uk: string }> = {
   "2FA-секрет и почта необязательны. Для аккаунта, добавленного по куки, пароль можно не указывать.": {
     "en": "A 2FA secret and email are optional. Accounts added with cookies do not require a password.",
     "uk": "2FA-секрет і пошта необов’язкові. Для акаунта, доданого через куки, пароль можна не вказувати."
+  },
+  "Для входа по OAuth нужны оба поля: Refresh token и Client ID.": {
+    "en": "OAuth email codes require both Refresh token and Client ID.",
+    "uk": "Для входу через OAuth потрібні обидва поля: Refresh token і Client ID."
   },
   "сессия": {
     "en": "session",

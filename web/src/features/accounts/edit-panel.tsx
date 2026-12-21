@@ -41,6 +41,8 @@ interface Draft {
   totp: string
   email: string
   emailPassword: string
+  refreshToken: string
+  clientId: string
 }
 
 function draftFrom(username: string, secrets: AccountSecrets): Draft {
@@ -50,6 +52,8 @@ function draftFrom(username: string, secrets: AccountSecrets): Draft {
     totp: secrets.totp_secret ?? "",
     email: secrets.email ?? "",
     emailPassword: secrets.email_password ?? "",
+    refreshToken: secrets.refresh_token ?? "",
+    clientId: secrets.client_id ?? "",
   }
 }
 
@@ -104,6 +108,7 @@ export function EditPanel({ account, onClose, onProfile }: { account: Account; o
   const usernameChanged = draft.username.trim() !== account.username
   const usernameEmpty = !draft.username.trim()
   const passwordEmpty = !draft.password.trim() && (!!secrets.password || !account.has_session)
+  const oauthIncomplete = Boolean(draft.refreshToken.trim()) !== Boolean(draft.clientId.trim())
 
   const save = async () => {
     const patch: AccountPatch = {}
@@ -113,6 +118,10 @@ export function EditPanel({ account, onClose, onProfile }: { account: Account; o
     if (draft.email !== (secrets.email ?? "")) patch.email = draft.email.trim()
     if (draft.emailPassword !== (secrets.email_password ?? ""))
       patch.email_password = draft.emailPassword.trim()
+    if (draft.refreshToken !== (secrets.refresh_token ?? ""))
+      patch.refresh_token = draft.refreshToken.trim()
+    if (draft.clientId !== (secrets.client_id ?? ""))
+      patch.client_id = draft.clientId.trim()
 
     if (!Object.keys(patch).length) {
       onClose()
@@ -196,6 +205,35 @@ export function EditPanel({ account, onClose, onProfile }: { account: Account; o
               spellCheck={false}
               className="font-mono"
             />
+          </Field>
+          <Field>
+            <Label htmlFor="edit-refresh-token">{EDIT_LABEL.refreshToken}</Label>
+            <Input
+              id="edit-refresh-token"
+              value={draft.refreshToken}
+              onChange={(e) => set("refreshToken")(e.target.value)}
+              placeholder={EDIT_LABEL.refreshTokenPlaceholder}
+              autoComplete="off"
+              spellCheck={false}
+              aria-invalid={oauthIncomplete || undefined}
+              className="font-mono"
+            />
+          </Field>
+          <Field>
+            <Label htmlFor="edit-client-id">{EDIT_LABEL.clientId}</Label>
+            <Input
+              id="edit-client-id"
+              value={draft.clientId}
+              onChange={(e) => set("clientId")(e.target.value)}
+              placeholder={EDIT_LABEL.clientIdPlaceholder}
+              autoComplete="off"
+              spellCheck={false}
+              aria-invalid={oauthIncomplete || undefined}
+              className="font-mono"
+            />
+            {oauthIncomplete ? (
+              <p className="text-xs text-warning">{EDIT_LABEL.oauthPairHint}</p>
+            ) : null}
           </Field>
         </div>
         <SheetFooter className="flex-row flex-wrap justify-end gap-2 border-t">

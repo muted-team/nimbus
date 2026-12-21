@@ -70,6 +70,8 @@ export interface AccountPatch {
   totp_secret?: string
   email?: string
   email_password?: string
+  refresh_token?: string
+  client_id?: string
 }
 
 /** Секреты одного аккаунта открытым текстом (GET /api/accounts/secrets) —
@@ -80,6 +82,8 @@ export interface AccountSecrets {
   totp_secret?: string
   email?: string
   email_password?: string
+  refresh_token?: string
+  client_id?: string
 }
 
 export interface BannedAccount {

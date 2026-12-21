@@ -134,7 +134,7 @@ export function AddPanel({ onClose }: { onClose: () => void }) {
         autoComplete="off"
         aria-label={ADD_LABEL.title}
         aria-busy={adding || undefined}
-        className="min-h-20 resize-y font-mono text-sm"
+        className="max-h-60 min-h-20 resize-y overflow-auto font-mono text-sm whitespace-pre"
       />
       {errors.length ? (
         <RejectedLines errors={errors.map((e) => ({ line: e.line, error: e.reason }))} />

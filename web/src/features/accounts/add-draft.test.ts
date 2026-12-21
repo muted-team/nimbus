@@ -99,4 +99,16 @@ describe("черновик после добавления аккаунтов", 
       retained: "",
     })
   })
+
+  it("смешанная вставка с длинными OAuth-строками сохраняет только неразобранную строку", () => {
+    const oauthLine =
+      "box@example.invalid:MailPass!1:alice_01:TtPass!2:M.C501_BAY.0.U.-syntheticRefreshTokenExample1234567890:11111111-2222-3333-4444-555555555555"
+    const sent = `${oauthLine}\nuser_2:Pass2!\nbad_only_one_token`
+    expect(submissionText(sent, true)).toBe(sent)
+    expect(remainingDraft(sent, sent, [{ line: 3, reason: "битая строка" }])).toEqual({
+      text: "bad_only_one_token",
+      errors: [{ line: 1, reason: "битая строка" }],
+      retained: "bad_only_one_token",
+    })
+  })
 })

@@ -121,8 +121,13 @@ export const EDIT_LABEL = localize({
   totpPlaceholder: "нет — вставьте, если появился",
   email: "Почта",
   emailPassword: "Пароль почты",
+  refreshToken: "Refresh token",
+  clientId: "Client ID",
   emailPlaceholder: "нет",
   emailPasswordPlaceholder: "нет",
+  refreshTokenPlaceholder: "нет",
+  clientIdPlaceholder: "нет",
+  oauthPairHint: "Для входа по OAuth нужны оба поля: Refresh token и Client ID.",
   save: "Сохранить",
   saving: "Сохраняем…",
   cancel: "Отмена",
@@ -235,6 +240,8 @@ const REPLACED_WORD: Record<string, string> = localize({
   totp_secret: "код 2FA",
   email: "почта",
   email_password: "пароль почты",
+  refresh_token: "refresh token",
+  client_id: "client ID",
   session: "сессия",
 })
 
