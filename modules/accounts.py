@@ -1,8 +1,10 @@
 """Account registry and validated client imports."""
+import base64
 import json
 import re
 import threading
 from pathlib import Path
+from urllib.parse import parse_qs, unquote, urlparse
 
 from . import paths
 
@@ -147,11 +149,27 @@ _TOTP_LENGTHS = (16, 26, 32, 52)
 # в разбор по виду и менялся местами с паролем.
 _LOGIN_RE = re.compile(r"^@?[\w.]{2,24}$")
 _REGION_RE = re.compile(r"^[A-Z]{2}$")
+_UID_RE = re.compile(r"^\d{17,20}$")
+_ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_OTPAUTH_RE = re.compile(r"otpauth://totp/[^\s|,;	]+?(?=(?::(?:https?|socks5h?)://)|[\s|,;	]|$)", re.IGNORECASE)
+_2FA_LIVE_RE = re.compile(
+    r"https?://(?:www\.)?2fa\.live/(?:tok/)?([A-Za-z2-7=]+)(?:[/?#][^\s|:;,	]*)?",
+    re.IGNORECASE,
+)
+_TIKTOK_URL_RE = re.compile(
+    r"https?://(?:www\.|m\.)?tiktok\.com/@([\w.]{2,24})/?(?:\?[^\s|:;,	]*)?",
+    re.IGNORECASE,
+)
+_PROXY_URL_RE = re.compile(
+    r"(?:https?|socks5h?)://(?:[^\s|:;,	@]+(?::[^\s|:;,	@]+)?@)?[\w.\-\[\]]+(?::\d{1,5})?(?:/[^\s|:;,	]*)?",
+    re.IGNORECASE,
+)
+_LIST_PREFIX_RE = re.compile(r"^\d+[.)]\s+(?=\S)")
 # Группированный TOTP (например `JBSW Y3DP EHPK 3PXP` или `JBSW-Y3DP-EHPK-3PXP`)
-# привязан к границам поля (начало/конец строки или разделитель), чтобы никогда
-# не вырезать дефисный фрагмент из середины Microsoft refresh_token или пароля.
+# привязан к границам поля (начало/конец строки, пробел или разделитель), чтобы
+# никогда не вырезать дефисный фрагмент из середины Microsoft refresh_token или пароля.
 _SPACED_TOTP_RE = re.compile(
-    r"(?:^|(?<=[|:;,	]))\s*((?:[A-Z2-7]{4}[ \-]){3,}[A-Z2-7]{2,8})\s*(?=$|[|:;,	])",
+    r"(?:^|(?<=[|:;,	 ]))\s*((?:[A-Z2-7]{4}[ \-]){3,}[A-Z2-7]{2,8})\s*(?=$|[|:;,	 ])",
     re.IGNORECASE,
 )
 _FIELD_LABELS = {
@@ -167,6 +185,24 @@ _FIELD_LABELS = {
     "refresh_token": ("refresh token", "refresh_token", "email_refresh_token", "refreshtoken", "refresh", "рефреш"),
     "client_id": ("client id", "client_id", "email_client_id", "clientid", "client", "клиент"),
 }
+_IGNORABLE_LABELS = frozenset({
+    "регион", "region", "country", "страна", "дата рождения", "birthday", "dob",
+    "proxy", "прокси", "user_id", "uid", "id", "status", "статус",
+    "followers", "подписчики", "recovery email", "резервная почта",
+    "заметка", "note", "notes",
+})
+_HEADER_NAMES = frozenset({
+    "username", "user", "login", "account", "tiktok_username", "логин", "аккаунт", "ник",
+    "password", "pass", "pwd", "tiktok_password", "пароль",
+    "email", "e-mail", "mail", "email_login", "почта", "мыло",
+    "email_password", "mail_password", "mail_pass", "mailpass", "email_pass", "emailpass",
+    "пароль почты", "пароль от почты",
+    "2fa", "2фа", "totp", "tfa", "totp_secret", "secret", "секрет",
+    "refresh_token", "email_refresh_token", "refreshtoken", "refresh",
+    "client_id", "email_client_id", "clientid",
+    "region", "country", "регион", "страна", "proxy", "прокси",
+    "uid", "user_id", "id", "status", "статус", "note", "notes", "birthday", "dob",
+})
 
 
 def _looks_totp(tok: str) -> bool:
@@ -180,11 +216,20 @@ def _looks_totp(tok: str) -> bool:
     8), а логин такой длины из букв и цифр 2-7 — сколько угодно.
 
     16 и 26 символов принимаем только если есть цифра 2–7 (отсекает
-    слова-логины); 32+ — принимаем и без цифр."""
+    слова-логины); 32+ — принимаем и без цифр, но отсекаем повтор одного символа."""
     cleaned = tok.rstrip("=")
     if len(cleaned) not in _TOTP_LENGTHS or not _B32_RE.match(cleaned):
         return False
-    return len(cleaned) >= 32 or bool(re.search(r"[2-7]", cleaned))
+    if len(set(cleaned)) < 2:
+        return False
+    if len(cleaned) < 32 and not re.search(r"[2-7]", cleaned):
+        return False
+    padded = cleaned.upper() + "=" * ((8 - len(cleaned) % 8) % 8)
+    try:
+        base64.b32decode(padded, casefold=False)
+    except Exception:
+        return False
+    return True
 
 
 def _looks_login(tok: str) -> bool:
@@ -209,6 +254,10 @@ def _is_placeholder(tok: str) -> bool:
     return tok.strip().lower() in _PLACEHOLDER_VALUES
 
 
+def _is_ignorable_meta(tok: str) -> bool:
+    return bool(_UID_RE.fullmatch(tok) or _ISO_DATE_RE.fullmatch(tok))
+
+
 def _looks_refresh_token(tok: str) -> bool:
     return (len(tok) >= _MIN_REFRESH_TOKEN_LEN
             and " " not in tok
@@ -221,8 +270,140 @@ def _normalize_totp(tok: str) -> str:
     return re.sub(r"[ \-]", "", tok).upper().rstrip("=")
 
 
+def _extract_totp_value(val: str):
+    """Извлекает и валидирует TOTP-секрет из сырого значения, otpauth:// URI или 2fa.live URL."""
+    s = val.strip()
+    if s.lower().startswith("otpauth://totp/"):
+        qs = parse_qs(urlparse(s).query)
+        sec = (qs.get("secret") or [""])[0].strip()
+        if sec:
+            norm = _normalize_totp(sec)
+            return norm if _looks_totp(norm) else None
+        return None
+    m_live = _2FA_LIVE_RE.fullmatch(s)
+    if m_live:
+        norm = _normalize_totp(m_live.group(1))
+        return norm if _looks_totp(norm) else None
+    norm = _normalize_totp(s)
+    return norm if _looks_totp(norm) else None
+
+
+def _remove_span(text: str, start: int, end: int) -> str:
+    """Вырезает предварительно извлечённый фрагмент, не оставляя двойных разделителей."""
+    left = text[:start]
+    right = text[end:]
+    if re.search(r"[|:;,	]\s*$", left) and re.match(r"^\s*[|:;,	]", right):
+        right = re.sub(r"^\s*[|:;,	]", "", right, count=1)
+    elif not right.strip() and re.search(r"[|:;,	]\s*$", left):
+        left = re.sub(r"[|:;,	]\s*$", "", left, count=1)
+    elif not left.strip() and re.match(r"^\s*[|:;,	]", right):
+        right = re.sub(r"^\s*[|:;,	]", "", right, count=1)
+    return (left + " " + right).strip()
+
+
+def _split_quoted(text: str, sep_chars: str, split_whitespace: bool = False):
+    """Разбивает строку по разделителям с учётом кавычек ("..." и '...').
+    Возвращает (tokens, had_empty_delimiter). Кавычки вокруг токена снимаются."""
+    tokens = []
+    buf = []
+    quote = None
+    in_token = False
+    after_sep = False
+    had_empty = False
+    i = 0
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        if quote is not None:
+            if ch == quote:
+                quote = None
+            else:
+                buf.append(ch)
+            i += 1
+            continue
+        if ch in ('"', "'") and not in_token:
+            quote = ch
+            in_token = True
+            after_sep = False
+            i += 1
+            continue
+        if ch in sep_chars:
+            if in_token:
+                tokens.append("".join(buf).strip())
+                buf = []
+                in_token = False
+            elif after_sep or not tokens:
+                had_empty = True
+            after_sep = True
+            i += 1
+            continue
+        if ch in " 	":
+            if ch == "	" and "	" in sep_chars:
+                # уже обработано веткой sep_chars выше
+                i += 1
+                continue
+            if split_whitespace:
+                if in_token:
+                    tokens.append("".join(buf).strip())
+                    buf = []
+                    in_token = False
+            elif in_token:
+                buf.append(ch)
+            i += 1
+            continue
+        buf.append(ch)
+        in_token = True
+        after_sep = False
+        i += 1
+    if quote is not None:
+        return [], False
+    if in_token:
+        tokens.append("".join(buf).strip())
+    return tokens, had_empty
+
+
+def _split_labeled_chunks(line: str) -> list:
+    """Разбивает подписанную строку на чанки с учётом кавычек; не рвёт пароль по `;`
+    или `,`, если правая часть не является новой парой `ключ: значение`."""
+    raw_chunks = []
+    buf = []
+    seps = []
+    quote = None
+    for ch in line.strip():
+        if quote is not None:
+            buf.append(ch)
+            if ch == quote:
+                quote = None
+            continue
+        if ch in ('"', "'"):
+            quote = ch
+            buf.append(ch)
+            continue
+        if ch in "|;,	":
+            raw_chunks.append("".join(buf).strip())
+            seps.append(ch)
+            buf = []
+            continue
+        buf.append(ch)
+    raw_chunks.append("".join(buf).strip())
+
+    # Склеиваем обратно фрагменты после `;` или `,`, если они не выглядят как label: val
+    merged = []
+    for idx, chunk in enumerate(raw_chunks):
+        if not chunk:
+            continue
+        if merged and idx > 0 and seps[idx - 1] in ";,":
+            field, _ = _match_label_pair(chunk)
+            if field is None:
+                merged[-1] = merged[-1] + seps[idx - 1] + chunk
+                continue
+        merged.append(chunk)
+    return merged
+
+
 def _match_label_pair(chunk: str):
-    """Разбирает `ключ: значение`, `ключ=значение`, `ключ — значение` или `ключ - значение`."""
+    """Разбирает `ключ: значение`, `ключ=значение`, `ключ — значение` или `ключ - значение`.
+    Возвращает (field, val), где field == '_ignore' для известных метаданных."""
     parts = re.split(r"\s*(?:[:=—]|\s+-\s+)\s*", chunk.strip(), maxsplit=1)
     if len(parts) != 2:
         return None, None
@@ -232,6 +413,8 @@ def _match_label_pair(chunk: str):
         val = val[1:-1].strip()
     if not key or not val or len(key) > 24:
         return None, None
+    if key in _IGNORABLE_LABELS:
+        return "_ignore", val
     field = next((name for name, aliases in _FIELD_LABELS.items() if key in aliases), None)
     return field, val
 
@@ -241,6 +424,9 @@ def _build_labeled_entry(parsed: dict):
     password = parsed.get("password")
     if not username or not password:
         return None
+    m_tt = _TIKTOK_URL_RE.fullmatch(username)
+    if m_tt:
+        username = m_tt.group(1)
     username = username.lstrip("@")
     if not (_looks_login(username) or _EMAIL_RE.fullmatch(username)):
         return None
@@ -251,8 +437,8 @@ def _build_labeled_entry(parsed: dict):
     if parsed.get("email_password") and not _is_placeholder(parsed["email_password"]):
         entry["email_password"] = parsed["email_password"]
     if parsed.get("totp_secret") and not _is_placeholder(parsed["totp_secret"]):
-        norm = _normalize_totp(parsed["totp_secret"])
-        if not _looks_totp(norm):
+        norm = _extract_totp_value(parsed["totp_secret"])
+        if not norm:
             return None
         entry["totp_secret"] = norm
     raw_cid = parsed.get("client_id")
@@ -270,19 +456,21 @@ def _build_labeled_entry(parsed: dict):
         and not ("refresh_token" in entry and "client_id" in entry)
     ):
         return None
+    if "refresh_token" in entry and "email" not in entry:
+        return None
     return entry
 
 
 def _parse_labeled_line(line: str):
     """Разбирает подписанную строку вида `email=...; username=...` или `Почта: ... | Пароль: ...`."""
-    chunks = [c.strip() for c in re.split(r"\s*[|;,	]\s*", line.strip()) if c.strip()]
+    chunks = _split_labeled_chunks(line)
     if len(chunks) < 2:
         return None
     parsed = {}
     matched = 0
     for chunk in chunks:
         field, val = _match_label_pair(chunk)
-        if not field or field in parsed:
+        if not field or field == "_ignore" or field in parsed:
             continue
         parsed[field] = val
         matched += 1
@@ -300,59 +488,140 @@ def _strip_token_quotes(tokens: list) -> list:
     return out
 
 
+def _is_header_line(line: str, has_following_lines: bool = False) -> bool:
+    """Распознаёт строку заголовка таблицы (CSV/TSV/colon вроде `username,password,email,2fa`).
+    Для 2-польной строки через `:` (`user:pass`) не считаем её заголовком, если это не
+    таблица с несколькими строками либо CSV/TSV."""
+    stripped = line.lstrip("\ufeff").strip()
+    if not stripped or "@" in stripped:
+        return False
+    tokens, had_empty = _split_quoted(stripped, "|:;,	", split_whitespace=False)
+    if had_empty or len(tokens) < 2:
+        return False
+    if len(tokens) == 2 and ":" in stripped and not any(c in stripped for c in ",;	|"):
+        if not has_following_lines:
+            return False
+    low = [t.strip().lower().lstrip("@") for t in tokens]
+    if not all(t in _HEADER_NAMES for t in low):
+        return False
+    has_user_or_email = any(t in _FIELD_LABELS["username"] or t in _FIELD_LABELS["email"] for t in low)
+    has_pass = any(t in _FIELD_LABELS["password"] for t in low)
+    return has_user_or_email and has_pass
+
+
 def _parse_account_line(line: str):
     """Разбирает форматы импорта, включая OAuth-почту и смешанные порядки полей."""
     stripped = line.lstrip("\ufeff").strip()
     if not stripped:
         return None
 
+    # Снимаем ведущую нумерацию списка (`1. user:pass:2fa`, `2) user:pass`)
+    m_num = _LIST_PREFIX_RE.match(stripped)
+    if m_num:
+        after_num = stripped[m_num.end():].strip()
+        if re.search(r"[|:;,	= ]", after_num):
+            stripped = after_num
+
     # Подписанные поля (`mail=...; mail_pass=...; username=...; password=...`)
     labeled_entry = _parse_labeled_line(stripped)
     if labeled_entry is not None:
         return labeled_entry
 
-    # Если TOTP записан группами через пробел/дефис как отдельное поле, склеиваем его до разбиения
-    spaced_totp = None
     working = stripped
-    m_totp = _SPACED_TOTP_RE.search(working)
-    if m_totp:
-        candidate = _normalize_totp(m_totp.group(1))
-        if _looks_totp(candidate):
-            spaced_totp = candidate
-            left = working[:m_totp.start()]
-            right = working[m_totp.end():]
-            if re.search(r"[|:;,]\s*$", left) and re.match(r"^\s*[|:;,]", right):
-                right = re.sub(r"^\s*[|:;,]", "", right, count=1)
-            elif not right.strip() and re.search(r"[|:;,]\s*$", left):
-                left = re.sub(r"[|:;,]\s*$", "", left, count=1)
-            elif not left.strip() and re.match(r"^\s*[|:;,]", right):
-                right = re.sub(r"^\s*[|:;,]", "", right, count=1)
-            working = (left + " " + right).strip()
+    pre_totp = None
+    otp_label_user = None
 
-    # Явная проверка на пустые разделители (`user::totp`, `user:pass:mail::totp`):
-    # два разделителя подряд не должны молча сдвигать поля.
-    if re.search(r"[|:;,]\s*[|:;,]", working):
+    # 0a. otpauth://totp/...?...secret=... (до разбиения по `:`)
+    m_otp = _OTPAUTH_RE.search(working)
+    if m_otp:
+        uri = m_otp.group(0)
+        parsed_uri = urlparse(uri)
+        qs = parse_qs(parsed_uri.query)
+        sec = (qs.get("secret") or [""])[0].strip()
+        norm = _normalize_totp(sec) if sec else ""
+        if not _looks_totp(norm):
+            return None
+        pre_totp = norm
+        label = unquote(parsed_uri.path.lstrip("/"))
+        if ":" in label:
+            label = label.split(":", 1)[1].strip()
+        if label and not _EMAIL_RE.fullmatch(label) and _looks_login(label):
+            otp_label_user = label.lstrip("@")
+        working = _remove_span(working, m_otp.start(), m_otp.end())
+
+    # 0b. https://2fa.live/tok/<SECRET> или https://2fa.live/<SECRET>
+    if pre_totp is None:
+        m_live = _2FA_LIVE_RE.search(working)
+        if m_live:
+            cand = _normalize_totp(m_live.group(1))
+            if not _looks_totp(cand):
+                return None
+            pre_totp = cand
+            working = _remove_span(working, m_live.start(), m_live.end())
+
+    # 0c. Профиль TikTok URL -> `@username` до разбиения по `:`
+    working = _TIKTOK_URL_RE.sub(lambda m: "@" + m.group(1), working)
+
+    # 0d. Прокси-URL (`http://...`, `socks5://...`) как лишние транспортные метаданные
+    while True:
+        m_proxy = _PROXY_URL_RE.search(working)
+        if not m_proxy:
+            break
+        working = _remove_span(working, m_proxy.start(), m_proxy.end())
+
+    # 0e. Группированный TOTP (`JBSW Y3DP EHPK 3PXP` или `JBSW-Y3DP-EHPK-3PXP`)
+    if pre_totp is None:
+        m_totp = _SPACED_TOTP_RE.search(working)
+        if m_totp:
+            candidate = _normalize_totp(m_totp.group(1))
+            if _looks_totp(candidate):
+                pre_totp = candidate
+                working = _remove_span(working, m_totp.start(), m_totp.end())
+
+    if not working:
         return None
 
     # Снимаем одиночный хвостовой разделитель (частая выгрузка таблиц/ботов),
-    # не затрагивая проверку на двойные разделители выше.
+    # не затрагивая проверку на двойные разделители (включая двойной tab).
     if re.search(r"[|:;,]$", working):
-        working = working[:-1].strip()
-        if not working:
-            return None
+        # если перед хвостовым стоит ещё разделитель — это пустое поле, не снимаем
+        if not re.search(r"[|:;,	]\s*[|:;,]$", working):
+            working = working[:-1].strip()
+            if not working:
+                return None
 
-    raw = _strip_token_quotes(re.split(r"\s*[|:;,	]\s*|\s+", working))
+    # Разбиение с учётом кавычек: внутри `"..."` / `'...'` разделители не режут поле
+    has_quotes = '"' in working or "'" in working
+    if has_quotes:
+        # Определяем, есть ли явные не-пробельные разделители вне кавычек
+        raw, had_empty = _split_quoted(working, "|:;,	", split_whitespace=False)
+        if had_empty:
+            return None
+        if len(raw) == 1:
+            raw, _ = _split_quoted(working, "|:;,	", split_whitespace=True)
+    else:
+        # Явная проверка на пустые разделители (`user::totp`, `user:pass:mail::totp`, `a		b`):
+        # два разделителя подряд не должны молча сдвигать поля.
+        if re.search(r"[|:;,][ ]*[|:;,]|	[ ]*	|[|:;,][ ]*	|	[ ]*[|:;,]", working):
+            return None
+        raw = _strip_token_quotes(re.split(r"\s*[|:;,	]\s*|\s+", working))
+
     if not raw or not all(raw):
         return None
+
+    # Если после снятия otpauth URI остался только пароль, а в label был логин
+    if len(raw) == 1 and pre_totp and otp_label_user:
+        raw = [otp_label_user, raw[0]]
 
     # 1. Быстрые классические позиционные форматы (2..5 полей) без OAuth-токенов,
     #    чтобы сохранить точные краевые случаи (например, пароль == base32, email или длинный пароль >=40).
     has_uuid = any(_looks_uuid(t) for t in raw)
     has_rt_token = any(_looks_refresh_token(t) for t in raw)
+    has_hex_cid = has_rt_token and any(_UUID_HEX_RE.fullmatch(t) for t in raw)
     # Отсекаем явный обрывок OAuth (например `mail:pass:user:pass:<rt>` без UUID,
     # когда токенов >= 5 и строка не является простым 4-польным `user:pass:mail:mail_pass`).
-    has_oauth_hint = has_uuid or (has_rt_token and len(raw) >= 5)
-    if spaced_totp is None and not has_oauth_hint and 2 <= len(raw) <= 5:
+    has_oauth_hint = has_uuid or has_hex_cid or (has_rt_token and len(raw) >= 5)
+    if pre_totp is None and not has_oauth_hint and 2 <= len(raw) <= 5:
         username, password, *extra = raw
         email_login = bool(_EMAIL_RE.fullmatch(username))
         if _looks_login(username) or email_login:
@@ -364,16 +633,49 @@ def _parse_account_line(line: str):
                 if email_login:
                     entry["email"] = username
                 return entry
-            if len(extra) in (2, 3) and _EMAIL_RE.fullmatch(extra[0]):
-                entry.update(email=extra[0], email_password=extra[1])
-                if len(extra) == 3:
-                    if not _looks_totp(extra[2]):
-                        return None
-                    entry["totp_secret"] = _normalize_totp(extra[2])
+            if len(extra) == 2 and _EMAIL_RE.fullmatch(extra[0]):
+                entry["email"] = extra[0]
+                if _is_placeholder(extra[1]):
+                    return None
+                if _looks_totp(extra[1]):
+                    entry["totp_secret"] = _normalize_totp(extra[1])
+                else:
+                    entry["email_password"] = extra[1]
                 return entry
+            if len(extra) == 3 and _EMAIL_RE.fullmatch(extra[0]):
+                if _looks_totp(extra[2]):
+                    entry["email"] = extra[0]
+                    if not _is_placeholder(extra[1]):
+                        entry["email_password"] = extra[1]
+                    entry["totp_secret"] = _normalize_totp(extra[2])
+                    return entry
+                if _REGION_RE.fullmatch(extra[2]) or _is_ignorable_meta(extra[2]):
+                    entry["email"] = extra[0]
+                    if _is_placeholder(extra[1]):
+                        return None
+                    if _looks_totp(extra[1]):
+                        entry["totp_secret"] = _normalize_totp(extra[1])
+                    else:
+                        entry["email_password"] = extra[1]
+                    return entry
+                return None
             if (len(extra) == 2 and _REGION_RE.fullmatch(extra[0])
                     and _looks_totp(extra[1])):
-                return {**entry, "totp_secret": _normalize_totp(extra[1])}
+                entry["totp_secret"] = _normalize_totp(extra[1])
+                if email_login:
+                    entry["email"] = username
+                return entry
+            # 4-польный email-как-логин с паролем почты: email:mail_pass:tt_pass:2fa
+            # (только если 2-е поле не похоже на логин — иначе `email:user:pass:2fa` идёт в гибкий разбор)
+            if (len(extra) == 2 and email_login and _looks_totp(extra[1])
+                    and not _looks_login(password)
+                    and not _REGION_RE.fullmatch(extra[0]) and not _EMAIL_RE.fullmatch(extra[0])):
+                entry["email"] = username
+                if not _is_placeholder(password):
+                    entry["email_password"] = password
+                entry["password"] = extra[0]
+                entry["totp_secret"] = _normalize_totp(extra[1])
+                return entry
         if (len(raw) == 5 and email_login and _looks_login(raw[1])
                 and _REGION_RE.fullmatch(raw[3]) and _looks_totp(raw[4])):
             return {"username": raw[1].lstrip("@"), "password": raw[2],
@@ -403,30 +705,37 @@ def _parse_account_line(line: str):
             email_idx, email = email_cands[0]
         taken.add(email_idx)
 
-    # 2b. OAuth2 client_id (UUID)
-    client_id = None
-    for idx, tok in tokens:
-        if idx not in taken and _looks_uuid(tok):
-            client_id = tok
-            taken.add(idx)
-            break
-
-    # 2c. OAuth2 refresh_token (самый длинный подходящий токен)
+    # 2b. OAuth2 refresh_token (самый длинный подходящий токен) и client_id (UUID или 32-hex при наличии RT)
     refresh_token = None
     rt_cands = [(idx, tok) for idx, tok in tokens if idx not in taken and _looks_refresh_token(tok)]
     if rt_cands:
         rt_idx, refresh_token = max(rt_cands, key=lambda item: len(item[1]))
         taken.add(rt_idx)
 
-    # Неполная OAuth-пара без второго элемента невалидна для OAuth — строку не искажаем
+    client_id = None
+    for idx, tok in tokens:
+        if idx not in taken and _looks_uuid(tok):
+            client_id = tok
+            taken.add(idx)
+            break
+    if client_id is None and refresh_token is not None:
+        for idx, tok in tokens:
+            if idx not in taken and _UUID_HEX_RE.fullmatch(tok):
+                client_id = _normalize_client_id(tok)
+                taken.add(idx)
+                break
+
+    # Неполная OAuth-пара или OAuth без почты невалидны — строку не искажаем
     if bool(client_id) != bool(refresh_token):
         return None
+    if refresh_token and email is None:
+        return None
 
-    # 2d. TOTP secret (если не вытащен заранее как spaced).
+    # 2d. TOTP secret (если не вытащен заранее как otpauth / 2fa.live / spaced).
     #     В 6-польных OAuth-комбо (ровно 3 свободных токена при наличии email:
     #     user + pass + mail_pass) пароль может случайно быть 16-символьным base32 —
     #     в этом случае не крадём его в TOTP.
-    totp = spaced_totp
+    totp = pre_totp
     remaining_count = len(tokens) - len(taken)
     if totp is None and not (email is not None and refresh_token and client_id and remaining_count == 3):
         totp_cands = [idx for idx, tok in tokens if idx not in taken and _looks_totp(tok)]
@@ -438,12 +747,19 @@ def _parse_account_line(line: str):
     rest = [(idx, tok) for idx, tok in tokens if idx not in taken]
 
     # Убираем явные заглушки (`None`, `null`, `-`, `N/A`) из опциональных хвостов,
-    # пока остаётся достаточно полей (минимум 3 при email, иначе 2).
-    min_with_email = 3 if (email is not None and not (refresh_token and client_id)) else 2
+    # пока остаётся достаточно полей (минимум 3 при email без OAuth/TOTP, иначе 2).
+    min_with_email = 3 if (email is not None and not totp and not (refresh_token and client_id)) else 2
     if len(rest) > min_with_email:
         without_placeholders = [(idx, tok) for idx, tok in rest if not _is_placeholder(tok)]
         if len(without_placeholders) >= min_with_email:
             rest = without_placeholders
+
+    # Убираем метаданные (17–20-значный TikTok UID, ISO-дата), когда полей с избытком
+    min_meta = 2 if (totp or (refresh_token and client_id)) else (3 if email is not None else 2)
+    if len(rest) > min_meta:
+        without_meta = [(idx, tok) for idx, tok in rest if not _is_ignorable_meta(tok)]
+        if len(without_meta) >= min_meta:
+            rest = without_meta
 
     # Убираем вторую (запасную) почту, если она осталась лишней среди неразобранных токенов
     if email is not None and len(rest) > 3:
@@ -452,12 +768,12 @@ def _parse_account_line(line: str):
             rest = without_extra_email
 
     # Убираем опциональный ISO-регион (US, GB, ...), только когда полей с избытком:
-    # при наличии почты 3 токена (user + pass + mail_pass) — это нормальный набор,
+    # при наличии почты без TOTP 3 токена (user + pass + mail_pass) — это нормальный набор,
     # там 2-буквенный пароль или логин (`US`) трогать нельзя.
-    min_needed = 3 if email is not None else 2
-    if len(rest) > min_needed:
+    min_region = 2 if (totp and email is None) else (3 if (email is not None and not totp) else 2)
+    if len(rest) > min_region:
         without_region = [(idx, tok) for idx, tok in rest if not _REGION_RE.fullmatch(tok)]
-        if len(without_region) >= min_needed:
+        if len(without_region) >= min_region:
             rest = without_region
 
     # Случай email-как-логин: осталась ровно 1 свободная строка (пароль TikTok) + email + (totp или OAuth)
@@ -499,11 +815,11 @@ def _parse_account_line(line: str):
                 email_password = ep_item[1]
                 rest = others
 
-    # Email-как-логин + пароль почты + пароль TikTok + OAuth2:
+    # Email-как-логин + пароль почты + пароль TikTok + (OAuth2 или TOTP):
     # 1) ни один из двух оставшихся токенов не похож на логин (`mail:MailPass!1:TtPass!2:rt:cid`);
     # 2) либо токен сразу после email НЕ похож на логин (`mail:MailPass!1:ttpass123:rt:cid`),
     #    чтобы не переворачивать пароль TikTok в username, а пароль почты в пароль TikTok.
-    if email is not None and len(rest) == 2 and refresh_token and client_id:
+    if email is not None and len(rest) == 2 and (totp or (refresh_token and client_id)):
         adj = [item for item in rest if item[0] == email_idx + 1]
         if adj and not _looks_login(adj[0][1]):
             ep_item = adj[0]
@@ -512,12 +828,14 @@ def _parse_account_line(line: str):
                 "username": email,
                 "password": pwd_item[1],
                 "email": email,
-                "email_password": ep_item[1],
-                "refresh_token": refresh_token,
-                "client_id": client_id,
             }
+            if not _is_placeholder(ep_item[1]):
+                entry["email_password"] = ep_item[1]
             if totp:
                 entry["totp_secret"] = totp
+            if refresh_token and client_id:
+                entry["refresh_token"] = refresh_token
+                entry["client_id"] = client_id
             return entry
 
     if len(rest) != 2:
@@ -608,15 +926,29 @@ def _split_bulk_records(text: str) -> list:
         if not line or line.startswith("#"):
             flush_block()
             continue
+        has_more = any(l.strip() and not l.strip().startswith("#") for l in lines[i:])
+        if not block_items and _is_header_line(line, has_following_lines=has_more):
+            continue
         # Сначала проверяем однострочный подписанный формат (`mail=...; username=...`)
-        if _parse_labeled_line(line) is not None:
+        labeled = _parse_labeled_line(line)
+        if labeled is not None:
             flush_block()
-            out.append(([i], _parse_labeled_line(line)))
+            out.append(([i], labeled))
             continue
         # Одиночная подписанная строка без разделителей полей -> копим в многострочный блок
-        if not re.search(r"[|;,	]", line):
+        # (таб после двоеточия допустим: `Логин:	alice_01`)
+        if not re.search(r"[|;,]", line):
             field, val = _match_label_pair(line)
-            if field and _is_multiline_label_line(line, field, val):
+            if field == "_ignore" and _is_multiline_label_line(line, field, val):
+                if block_items:
+                    continue
+                next_line = next((l.lstrip("\ufeff").strip() for l in lines[i:]
+                                  if l.strip() and not l.strip().startswith("#")), "")
+                if next_line and not re.search(r"[|;,]", next_line):
+                    nf, nv = _match_label_pair(next_line)
+                    if nf and _is_multiline_label_line(next_line, nf, nv):
+                        continue
+            elif field and _is_multiline_label_line(line, field, val):
                 if field in block_fields:
                     flush_block()
                 block_fields[field] = val

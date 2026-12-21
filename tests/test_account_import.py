@@ -154,6 +154,43 @@ class AccountImportTests(unittest.TestCase):
         self.assertEqual(accounts.secrets_of("alice_4")["password"],
                          "SuperLongTikTokPasswordThatIsFortyFiveChars123!")
 
+    def test_4field_email_totp_and_extended_import_formats(self):
+        totp32 = "IUSVTSGX5QKSMPLTJ5N722MTZ7WLHRUP"
+        payload = chr(10).join([
+            "username,password,email,2fa",
+            f"1. @hansczjcvn3:PASSWORD:email@example.invalid:{totp32}",
+            f"https://www.tiktok.com/@url_user:UrlPass!1:otpauth://totp/TikTok:url_user?secret={TOTP16}&issuer=TikTok:http://u:p@1.2.3.4:8080",
+            f"box@example.invalid:MailPass!1:hex_user:HexPass!2:{RT1}:{CID1.replace('-', '')}",
+            f"alice_none:TtPass!3:none@example.invalid:None:{totp32}",
+            '"quoted_u","pass:with:colon","q@example.invalid","MailPass,99"',
+            "",
+            "Логин:	meta_tab_user",
+            "Пароль:	MetaPass!1",
+            "Регион:	US",
+            "Прокси:	socks5://u:p@1.2.3.4:1080",
+            f"2FA:	https://2fa.live/tok/{TOTP16}",
+        ])
+        res = accounts.add_accounts_bulk(payload)
+        self.assertEqual(res["added"], ["hansczjcvn3", "url_user", "hex_user", "alice_none", "quoted_u", "meta_tab_user"])
+        self.assertEqual(res["errors"], [])
+
+        s_hans = accounts.secrets_of("hansczjcvn3")
+        self.assertEqual(s_hans["email"], "email@example.invalid")
+        self.assertEqual(s_hans["totp_secret"], totp32)
+        self.assertNotIn("email_password", s_hans)
+
+        self.assertEqual(accounts.secrets_of("url_user"), {"password": "UrlPass!1", "totp_secret": TOTP16})
+        self.assertEqual(accounts.secrets_of("hex_user")["client_id"], CID1)
+        self.assertNotIn("email_password", accounts.secrets_of("alice_none"))
+        self.assertEqual(accounts.secrets_of("alice_none")["totp_secret"], totp32)
+        self.assertEqual(accounts.secrets_of("quoted_u")["password"], "pass:with:colon")
+        self.assertEqual(accounts.secrets_of("quoted_u")["email_password"], "MailPass,99")
+        self.assertEqual(accounts.secrets_of("meta_tab_user"), {"password": "MetaPass!1", "totp_secret": TOTP16})
+
+        # Orphan OAuth without email must be rejected
+        self.assertIsNone(accounts._parse_account_line(f"orphan_u:Pass!1:{RT1}:{CID1}"))
+        self.assertIsNone(accounts._parse_account_line(f"username=orphan_u; password=Pass!1; refresh_token={RT1}; client_id={CID1}"))
+
     def test_add_update_secrets_and_list_accounts_with_oauth(self):
         added = accounts.add_account({
             "username": "manual_oauth",

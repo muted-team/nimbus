@@ -142,6 +142,44 @@ rows = stored()
 expect("refresh_token и client_id сохранились после короткого обновления",
        rows["oauth_only"].get("refresh_token") == RT2 and rows["oauth_only"].get("client_id") == CID2)
 
+# 8. заголовки CSV/colon, многострочные блоки с табами и игнорируемыми метаданными,
+#    4-польный @user:pass:email:2fa, нумерация списка
+T32 = "IUSVTSGX5QKSMPLTJ5N722MTZ7WLHRUP"
+extended = accounts.add_accounts_bulk(chr(10).join([
+    "username,password,email,2fa",
+    f"1. @hansczjcvn3:PASSWORD:email@example.invalid:{T32}",
+    '"csv_colon","pass:with:colon","csv@example.invalid","MailPass,99"',
+    "",
+    "Регион:	US",
+    "Логин:	@tab_block_user",
+    "Пароль:	TabPass!1",
+    "Страна:	US",
+    "Дата рождения:	1998-01-15",
+    "Прокси:	http://u:p@1.2.3.4:8080",
+    "UID:	7312345678901234567",
+    f"2FA:	https://2fa.live/tok/{T16}",
+    "Заметка:	ready",
+]))
+expect("расширенный bulk: добавлены все 3 аккаунта без заголовка",
+       extended["added"] == ["hansczjcvn3", "csv_colon", "tab_block_user"],
+       str(extended))
+expect("расширенный bulk: ошибок нет", extended["errors"] == [], str(extended["errors"]))
+rows = stored()
+expect("hansczjcvn3 получил email и totp_secret без email_password",
+       rows["hansczjcvn3"].get("email") == "email@example.invalid"
+       and rows["hansczjcvn3"].get("totp_secret") == T32
+       and "email_password" not in rows["hansczjcvn3"],
+       str(rows.get("hansczjcvn3")))
+expect("csv_colon сохранил двоеточие в пароле и запятую в email_password",
+       rows["csv_colon"].get("password") == "pass:with:colon"
+       and rows["csv_colon"].get("email_password") == "MailPass,99",
+       str(rows.get("csv_colon")))
+expect("tab_block_user пережил метаданные и табы в многострочном блоке",
+       rows["tab_block_user"].get("password") == "TabPass!1"
+       and rows["tab_block_user"].get("totp_secret") == T16
+       and "Регион" not in rows and "Логин" not in rows,
+       str(rows.get("tab_block_user")))
+
 print()
 if failures:
     print(f"ПРОВАЛ: {len(failures)}")
