@@ -268,7 +268,7 @@ class ClientHTTPAcceptance(unittest.TestCase):
     def test_camoufox_profile_uid_conflict_blocks_http_purge_and_upload(self):
         from modules import db, purge
 
-        self.stack.enter_context(patch.object(client_device, "_DEFAULT_PROFILE", "camoufox158"))
+        self.stack.enter_context(patch.object(client_device, "_DEFAULT_PROFILE", "camoucat159"))
         accounts._write_json(self.root / "accounts.json", {"accounts": [{
             "username": USER, "password": "Synthetic-password", "registration_proxy": self.base}]})
         profiles.save_identity(USER, {"user_id": "111", "unique_id": USER, "nickname": "Kept"})
@@ -287,7 +287,7 @@ class ClientHTTPAcceptance(unittest.TestCase):
 
         def tracked_purge(*args):
             try:
-                with paths.use_root(self.root), client_device.use_browser_profile("camoufox158"):
+                with paths.use_root(self.root), client_device.use_browser_profile("camoucat159"):
                     run_purge(*args)
             finally:
                 finished.set()
@@ -312,7 +312,7 @@ class ClientHTTPAcceptance(unittest.TestCase):
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM posts WHERE username = ?", (USER,)).fetchone()[0], 1)
 
     def test_camoufox_malformed_session_uids_are_terminal(self):
-        with client_device.use_browser_profile("camoufox158"):
+        with client_device.use_browser_profile("camoucat159"):
             profiles.save_identity(USER, {"user_id": "111", "unique_id": USER})
             state = client_session.state_file(USER)
             for uid in ("01", "00", "-1", "not-a-uid", "1" * 65, True):
@@ -330,7 +330,7 @@ class ClientHTTPAcceptance(unittest.TestCase):
     def test_camoufox_campaign_stops_after_malformed_uid_without_upstream_mutation(self):
         from modules import campaign, signin
 
-        with client_device.use_browser_profile("camoufox158"):
+        with client_device.use_browser_profile("camoucat159"):
             accounts.add_account({"username": USER, "password": "Synthetic-password"})
             profiles.save_identity(USER, {"user_id": "111", "unique_id": USER})
             client_session.state_file(USER).write_text("SYNTHETIC_KEPT")
@@ -350,7 +350,7 @@ class ClientHTTPAcceptance(unittest.TestCase):
         self.assertEqual([r["path"] for r in self.upstream.seen if r["method"] == "POST"], ["/v2/session/check"])
 
     def test_http_delete_readd_clears_only_the_deleted_accounts_quarantine(self):
-        self.stack.enter_context(patch.object(client_device, "_DEFAULT_PROFILE", "camoufox158"))
+        self.stack.enter_context(patch.object(client_device, "_DEFAULT_PROFILE", "camoucat159"))
         alias = "fixture@example.invalid"
         account = {"username": alias, "password": "Synthetic-password"}
         self.assertEqual(self.api("POST", "/api/accounts", account)[0], 200)
@@ -386,7 +386,7 @@ class ClientHTTPAcceptance(unittest.TestCase):
     def test_fileless_rename_keeps_process_quarantine_when_sqlite_marker_write_fails(self):
         from modules import db, purge
 
-        self.stack.enter_context(patch.object(client_device, "_DEFAULT_PROFILE", "camoufox158"))
+        self.stack.enter_context(patch.object(client_device, "_DEFAULT_PROFILE", "camoucat159"))
         accounts.add_account({"username": USER, "password": "Synthetic-password"})
         profiles.save_identity(USER, {"user_id": "111", "unique_id": USER})
         client_session.state_file(USER).write_text("SYNTHETIC_OLD")
@@ -432,7 +432,7 @@ class ClientHTTPAcceptance(unittest.TestCase):
 
         def tracked_purge(*args):
             try:
-                with paths.use_root(self.root), client_device.use_browser_profile("camoufox158"):
+                with paths.use_root(self.root), client_device.use_browser_profile("camoucat159"):
                     run_purge(*args)
             finally:
                 finished.set()
@@ -454,7 +454,7 @@ class ClientHTTPAcceptance(unittest.TestCase):
         self.assertTrue(profiles.identity_conflict(renamed))
 
     def test_obsolete_readback_cannot_quarantine_a_readded_account(self):
-        self.stack.enter_context(patch.object(client_device, "_DEFAULT_PROFILE", "camoufox158"))
+        self.stack.enter_context(patch.object(client_device, "_DEFAULT_PROFILE", "camoucat159"))
         account = {"username": USER, "password": "Synthetic-password"}
         self.assertEqual(self.api("POST", "/api/accounts", account)[0], 200)
         accounts._write_json(self.root / "accounts.json", {"accounts": [{**account, "registration_proxy": self.base}]})
@@ -528,7 +528,7 @@ class ClientHTTPAcceptance(unittest.TestCase):
         self.assertFalse(profiles.identity_conflict(USER))
 
     def test_invalidated_readback_is_rejected_before_uid_quarantine(self):
-        self.stack.enter_context(patch.object(client_device, "_DEFAULT_PROFILE", "camoufox158"))
+        self.stack.enter_context(patch.object(client_device, "_DEFAULT_PROFILE", "camoucat159"))
         account = {"username": USER, "password": "Synthetic-password", "registration_proxy": self.base}
         accounts._write_json(self.root / "accounts.json", {"accounts": [account]})
         profiles.save_identity(USER, {"user_id": "111", "unique_id": USER})
@@ -561,7 +561,7 @@ class ClientHTTPAcceptance(unittest.TestCase):
         self.assertFalse(profiles.identity_conflict(USER))
 
     def test_readback_generation_uid_guard_is_atomic_with_http_rename_readd(self):
-        self.stack.enter_context(patch.object(client_device, "_DEFAULT_PROFILE", "camoufox158"))
+        self.stack.enter_context(patch.object(client_device, "_DEFAULT_PROFILE", "camoucat159"))
         account = {"username": USER, "password": "Synthetic-password", "registration_proxy": self.base}
         accounts._write_json(self.root / "accounts.json", {"accounts": [account]})
         profiles.save_identity(USER, {"user_id": "111", "unique_id": USER})
@@ -628,7 +628,7 @@ class ClientHTTPAcceptance(unittest.TestCase):
         self.assertEqual(self.requests_at("/v2/posts/delete"), [])
 
     def test_login_state_identity_commit_is_atomic_with_http_rename_readd(self):
-        self.stack.enter_context(patch.object(client_device, "_DEFAULT_PROFILE", "camoufox158"))
+        self.stack.enter_context(patch.object(client_device, "_DEFAULT_PROFILE", "camoucat159"))
         accounts.add_account({"username": USER, "password": "Synthetic-password"})
         profiles.save_identity(USER, {"user_id": "111", "unique_id": USER})
         client_session.state_file(USER).write_text("SYNTHETIC_OLD")
@@ -689,7 +689,7 @@ class ClientHTTPAcceptance(unittest.TestCase):
         self.assertFalse(profiles.identity_conflict(USER))
 
     def test_uid_response_critical_sections_serialize_http_session_clear(self):
-        self.stack.enter_context(patch.object(client_device, "_DEFAULT_PROFILE", "camoufox158"))
+        self.stack.enter_context(patch.object(client_device, "_DEFAULT_PROFILE", "camoucat159"))
         for kind in ("readback", "session-check", "login"):
             with self.subTest(kind=kind):
                 username = "atomic." + kind.replace("-", "_")
@@ -741,7 +741,7 @@ class ClientHTTPAcceptance(unittest.TestCase):
                 self.upstream.respond = respond
 
                 def operation():
-                    with paths.use_root(self.root), client_device.use_browser_profile("camoufox158"):
+                    with paths.use_root(self.root), client_device.use_browser_profile("camoucat159"):
                         try:
                             if kind == "session-check":
                                 outcomes.append(cloud.session_check(username, ""))
@@ -782,7 +782,7 @@ class ClientHTTPAcceptance(unittest.TestCase):
                 self.assertFalse(client_session.state_file(username).exists(), "Session clear must run after the atomic response decision")
 
     def test_pending_network_response_does_not_hold_lifecycle_locks(self):
-        self.stack.enter_context(patch.object(client_device, "_DEFAULT_PROFILE", "camoufox158"))
+        self.stack.enter_context(patch.object(client_device, "_DEFAULT_PROFILE", "camoucat159"))
         accounts._write_json(self.root / "accounts.json", {"accounts": [{"username": USER,
             "password": "Synthetic-password", "registration_proxy": self.base},
             {"username": "unrelated.qa", "password": "Synthetic-password"}]})
@@ -821,7 +821,7 @@ class ClientHTTPAcceptance(unittest.TestCase):
     def test_old_delete_cannot_clear_readded_accounts_fresh_quarantine(self):
         from modules import avatars, db
 
-        self.stack.enter_context(patch.object(client_device, "_DEFAULT_PROFILE", "camoufox158"))
+        self.stack.enter_context(patch.object(client_device, "_DEFAULT_PROFILE", "camoucat159"))
         account = {"username": USER, "password": "Synthetic-password"}
         self.assertEqual(self.api("POST", "/api/accounts", account)[0], 200)
         profiles.save_identity(USER, {"user_id": "111", "unique_id": USER})

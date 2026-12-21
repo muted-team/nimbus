@@ -129,9 +129,9 @@ class RemoteProfileProxyTest(unittest.TestCase):
         self.assertEqual(remote._profile_negotiated, {})
 
     def test_camoufox_negotiates_before_protected_action_on_account_route(self):
-        self.health_profile = "camoufox158"
+        self.health_profile = "camoucat159"
         payload = {"username": "synthetic.user", "proxy": PROXY}
-        with client_device.use_browser_profile("camoufox158"):
+        with client_device.use_browser_profile("camoucat159"):
             result = remote.request("POST", "/v1/login", json=payload, api_key=TOKEN)
         self.assertEqual(result, RESULT)
         self.assertEqual(
@@ -142,20 +142,20 @@ class RemoteProfileProxyTest(unittest.TestCase):
         )
         for _, _, _, kwargs in self.calls:
             self.assertIs(kwargs["verify"], True)
-            self.assertEqual(kwargs["headers"]["X-TikTok-Browser-Profile"], "camoufox158")
+            self.assertEqual(kwargs["headers"]["X-TikTok-Browser-Profile"], "camoucat159")
             self.assertFalse(kwargs["allow_redirects"])
             self.assertNotIn("impersonate", kwargs)
         self.assertIs(self.calls[-1][3]["json"], payload)
 
     def test_camoufox_old_server_rejection_never_dispatches_a_protected_action(self):
         for status, echo in ((404, None), (422, None), (200, "firefox155"),
-                             (200, "chrome152"), (200, None), (307, "camoufox158")):
+                             (200, "chrome152"), (200, None), (307, "camoucat159")):
             with self.subTest(status=status, echo=echo):
                 self.calls.clear()
                 remote._profile_negotiated.clear()
                 remote._direct_off_until = 0.0
                 self.health_status, self.health_profile = status, echo
-                with client_device.use_browser_profile("camoufox158"):
+                with client_device.use_browser_profile("camoucat159"):
                     with self.assertRaises(remote.RemoteError) as caught:
                         remote.request("POST", "/v1/login", json={"proxy": PROXY}, api_key=TOKEN)
                 self.assertTrue(caught.exception.stop_account)
@@ -167,7 +167,7 @@ class RemoteProfileProxyTest(unittest.TestCase):
 
     def test_camoufox_preflight_cache_is_not_reused_for_firefox(self):
         self.direct_blocked = False
-        for profile in ("camoufox158", "firefox155", "camoufox158"):
+        for profile in ("camoucat159", "firefox155", "camoucat159"):
             self.health_profile = profile
             with client_device.use_browser_profile(profile):
                 remote.request("POST", "/v1/login", api_key=TOKEN)
@@ -176,10 +176,10 @@ class RemoteProfileProxyTest(unittest.TestCase):
                           ("GET", BASE + "/v2/health"), ("POST", BASE + "/v2/login"),
                           ("POST", BASE + "/v2/login")])
         self.assertEqual(set(remote._profile_negotiated),
-                         {(BASE, "camoufox158"), (BASE, "firefox155")})
+                         {(BASE, "camoucat159"), (BASE, "firefox155")})
 
     def test_camoufox_sent_action_failure_never_retries_or_changes_route(self):
-        self.health_profile = "camoufox158"
+        self.health_profile = "camoucat159"
         original = self.transport
 
         def sent_failure(route, method, url, kwargs):
@@ -188,7 +188,7 @@ class RemoteProfileProxyTest(unittest.TestCase):
                 raise _CurlError("synthetic response lost after sending", 56)
             return original(route, method, url, kwargs)
 
-        with client_device.use_browser_profile("camoufox158"), patch.object(
+        with client_device.use_browser_profile("camoucat159"), patch.object(
                 self, "transport", side_effect=sent_failure):
             with self.assertRaises(remote.RemoteError) as caught:
                 remote.request("POST", "/v1/photos/publish", json={"proxy": PROXY}, api_key=TOKEN)
@@ -202,7 +202,7 @@ class RemoteProfileProxyTest(unittest.TestCase):
 
     def test_camoufox_missing_dispatch_echo_fails_closed_after_one_dispatch(self):
         self.direct_blocked = False
-        self.health_profile = "camoufox158"
+        self.health_profile = "camoucat159"
         original = self.transport
 
         def missing_echo(route, method, url, kwargs):
@@ -211,7 +211,7 @@ class RemoteProfileProxyTest(unittest.TestCase):
                 return _Response(200, {})
             return original(route, method, url, kwargs)
 
-        with client_device.use_browser_profile("camoufox158"), patch.object(
+        with client_device.use_browser_profile("camoucat159"), patch.object(
                 self, "transport", side_effect=missing_echo):
             with self.assertRaises(remote.RemoteError) as caught:
                 remote.request("POST", "/v1/logout", api_key=TOKEN)
@@ -224,7 +224,7 @@ class RemoteProfileProxyTest(unittest.TestCase):
             self.calls.append((route, method, url, kwargs))
             return _Response(200, {})
 
-        with client_device.use_browser_profile("camoufox158"), patch.object(
+        with client_device.use_browser_profile("camoucat159"), patch.object(
                 self, "transport", side_effect=legacy):
             for path in ("/v1/health", "/v1/account", "/v1/history"):
                 self.assertEqual(remote.request("GET", path, api_key=TOKEN), RESULT)

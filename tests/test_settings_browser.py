@@ -35,7 +35,9 @@ class BrowserSettingsTest(unittest.TestCase):
         )
         self.modules = SimpleNamespace()
         self.modules.client_device = SimpleNamespace(
-            BROWSER_PROFILES=client_device.BROWSER_PROFILES, browser_profile=lambda: "firefox155")
+            BROWSER_PROFILES=client_device.BROWSER_PROFILES,
+            browser_profile=lambda: "firefox155",
+            _normalize_saved_profile=client_device._normalize_saved_profile)
         self.modules.auth = SimpleNamespace(enabled=lambda: False, MIN_LEN=4)
         self.modules.proxy_pool = SimpleNamespace(on_death=lambda: "swap")
         self.modules.remote = SimpleNamespace(base=lambda: "", API_BASE="")
@@ -63,14 +65,20 @@ class BrowserSettingsTest(unittest.TestCase):
         self.assertEqual(self.cfg["browser_profile"], "chrome152")
         self.assertEqual(body["browser_profile"], "chrome152")
         self.assertEqual(body["browser_profile_active"], "firefox155")
-        self.assertEqual(body["browser_profiles"], ["chrome152", "firefox155", "camoufox158"])
+        self.assertEqual(body["browser_profiles"], ["chrome152", "firefox155", "camoucat159"])
 
-    def test_camoufox_is_saved_without_switching_the_running_profile(self):
-        status, body = self.put({"browser_profile": "camoufox158"})
+    def test_camoucat_is_saved_without_switching_the_running_profile(self):
+        status, body = self.put({"browser_profile": "camoucat159"})
         self.assertEqual(status, 200)
-        self.assertEqual(self.cfg["browser_profile"], "camoufox158")
-        self.assertEqual(body["browser_profile"], "camoufox158")
+        self.assertEqual(self.cfg["browser_profile"], "camoucat159")
+        self.assertEqual(body["browser_profile"], "camoucat159")
         self.assertEqual(body["browser_profile_active"], "firefox155")
+
+    def test_legacy_camoufox158_in_config_normalizes_in_settings_payload(self):
+        self.cfg["browser_profile"] = "camoufox158"
+        with patch.dict("sys.modules", {"modules": self.modules}):
+            body = self.handler._settings_payload()
+        self.assertEqual(body["browser_profile"], "camoucat159")
 
     def test_unknown_profile_does_not_write_other_settings(self):
         before = dict(self.cfg)
@@ -207,12 +215,12 @@ class BrowserSettingsTest(unittest.TestCase):
         labels = (ROOT / "web/src/features/settings/labels.ts").read_text(encoding="utf-8")
         block = labels.split("export const BROWSER_LABEL", 1)[1].split("}", 1)[0]
         self.assertEqual(dict(re.findall(r'(\w+): "([^"]+)"', block)),
-                         {"chrome152": "Chrome 152", "firefox155": "Firefox 155",
-                          "camoufox158": "Camoufox 158"})
+                         {"chrome152": "Chrome", "firefox155": "Firefox",
+                          "camoucat159": "Camoucat"})
         types = (ROOT / "web/src/api/types.ts").read_text(encoding="utf-8")
         union = types.split("export type BrowserProfile =", 1)[1].split("\n", 1)[0]
         self.assertEqual(re.findall(r'"([^"]+)"', union),
-                         ["chrome152", "firefox155", "camoufox158"])
+                         ["chrome152", "firefox155", "camoucat159"])
 
 
     def test_password_removal_cannot_race_a_deferred_network_bind_commit(self):

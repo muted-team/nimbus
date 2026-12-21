@@ -19,11 +19,11 @@ class CamoufoxProfileTests(unittest.TestCase):
     def test_public_helper_copy_is_exactly_the_five_approved_canonical_files(self):
         folder = Path(__file__).resolve().parents[1] / "modules/impersonation"
         expected = {
-            "__init__.py": "40bbbccf560d25070a458e9ed5b1a9da96b0c5033515d70646279124375566e8",
+            "__init__.py": "5eaa99878d264129ce7d4f48430830ea15944dd7fa61112d2580c4b85c0fb32e",
             "_cookies.py": "1d76647ae3d8d741e558022f561b140a37f738a260a5112233fcfef93eb03269",
-            "_reference158.py": "e4f5febc3e160480c7759c45b5aea7c1ec69cf9a85f6f7e7919b39b6b8c7b237",
-            "_types.py": "e4d6cea00cb9305e6662eb5ba61b58ccc18b924f85520d60d4336d23785321cb",
-            "camoufox158.py": "0a91b2b8a324956c65f1c5bf462079a315506e8d36a999943a53b7323ec8274b",
+            "_reference159.py": "6fcb1ed42709d79e2bccf2c35363f97025be2b0d42642fcf69f044789b4092c9",
+            "_types.py": "d8e46163178816d0026d2518e5ab2e66af80e05d1f929b1e9b9cfc69e06eca68",
+            "camoucat159.py": "fa87327092ca8a236ebf4e0bf4abcec4d02b7be67f987e5b9e0e756c76ba3af9",
         }
         self.assertEqual({path.name for path in folder.glob("*.py")}, set(expected))
         self.assertEqual({name: hashlib.sha256((folder / name).read_bytes()).hexdigest()
@@ -33,8 +33,8 @@ class CamoufoxProfileTests(unittest.TestCase):
         from curl_cffi.const import CurlOpt
         self.assertTrue(hasattr(client_device, "new_transport_session"),
                         "selected HTTP profiles need the public transport factory")
-        with client_device.use_browser_profile("camoufox158"), client_device.new_transport_session() as session:
-            self.assertEqual(session.impersonate, "firefox155")
+        with client_device.use_browser_profile("camoucat159"), client_device.new_transport_session() as session:
+            self.assertEqual(session.impersonate, "firefox160")
             self.assertIs(session.default_headers, False)
             self.assertEqual(dict(session.headers), {})
             self.assertEqual(session.curl_options,
@@ -55,14 +55,14 @@ class CamoufoxProfileTests(unittest.TestCase):
                 self.assertEqual(options["accept_encoding"], "gzip, deflate, br, zstd")
 
     def test_missing_measured_package_never_falls_back_to_plain_firefox(self):
-        with client_device.use_browser_profile("camoufox158"), patch.dict(
+        with client_device.use_browser_profile("camoucat159"), patch.dict(
                 "sys.modules", {"modules.impersonation": None}), patch("curl_cffi.requests.Session") as factory:
             with self.assertRaises(ImportError):
                 client_device.new_transport_session()
             factory.assert_not_called()
 
     def test_camoufox_factory_preserves_caller_session_headers_without_duplicates(self):
-        with client_device.use_browser_profile("camoufox158"):
+        with client_device.use_browser_profile("camoucat159"):
             with client_device.new_transport_session(headers={"User-Agent": client_device.UA}) as session:
                 with patch("curl_cffi.requests.Session.request") as dispatch:
                     session.get("https://synthetic.invalid", headers={"Accept": "image/*"})
@@ -72,7 +72,7 @@ class CamoufoxProfileTests(unittest.TestCase):
 
     def test_request_cors_overrides_session_navigation_for_measured_priority(self):
         from curl_cffi import requests
-        with client_device.use_browser_profile("camoufox158"), client_device.new_transport_session(
+        with client_device.use_browser_profile("camoucat159"), client_device.new_transport_session(
                 headers={"Sec-Fetch-Mode": "navigate", "Accept-Language": "de-DE,de;q=0.9"}) as session:
             with patch.object(requests.Session, "request") as dispatch:
                 session.get("https://synthetic.invalid", headers=requests.Headers({"sec-fetch-mode": "cors"}))
@@ -108,7 +108,7 @@ class CamoufoxProfileTests(unittest.TestCase):
             return perform(session, method, url, **options)
 
         try:
-            with client_device.use_browser_profile("camoufox158"), client_device.new_transport_session(
+            with client_device.use_browser_profile("camoucat159"), client_device.new_transport_session(
                     headers={"Sec-Fetch-Mode": "navigate", "Accept-Language": "de-DE,de;q=0.9"},
                     trust_env=False) as session, patch.object(requests.Session, "request", new=dispatch):
                 url = f"http://127.0.0.1:{server.server_port}"
@@ -152,7 +152,7 @@ class CamoufoxProfileTests(unittest.TestCase):
         thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
         thread.start()
         try:
-            with client_device.use_browser_profile("camoufox158"), client_device.new_transport_session(
+            with client_device.use_browser_profile("camoucat159"), client_device.new_transport_session(
                     headers={"User-Agent": client_device.UA}, trust_env=False) as session:
                 url = f"http://127.0.0.1:{server.server_port}"
                 self.assertTrue(session.get(url, timeout=3).json()["ok"])
@@ -182,17 +182,47 @@ class CamoufoxProfileTests(unittest.TestCase):
                 self.assertIs(session, factory.return_value)
                 factory.assert_called_once_with(impersonate=profile, proxies={"all": "synthetic-route"})
 
-    def test_camoufox_is_selectable_with_its_measured_158_user_agent(self):
+    def test_camoucat_is_selectable_with_its_measured_159_user_agent(self):
         self.assertEqual(client_device.BROWSER_PROFILES,
-                         ("chrome152", "firefox155", "camoufox158"))
+                         ("chrome152", "firefox155", "camoucat159"))
         previous = client_device.browser_profile()
-        with client_device.use_browser_profile("camoufox158"):
-            self.assertEqual(client_device.browser_profile(), "camoufox158")
+        with client_device.use_browser_profile("camoucat159"):
+            self.assertEqual(client_device.browser_profile(), "camoucat159")
             self.assertEqual(client_device.UA,
-                             "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:158.0) "
-                             "Gecko/20100101 Firefox/158.0")
+                             "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:159.0) "
+                             "Gecko/20100101 Firefox/159.0")
             self.assertEqual(client_device.SEC_CH_UA, {})
         self.assertEqual(client_device.browser_profile(), previous)
+
+    def test_retired_camoufox158_config_normalizes_to_camoucat159_without_crashing(self):
+        self.assertEqual(client_device._normalize_saved_profile("camoufox158"), "camoucat159")
+        self.assertEqual(client_device._normalize_saved_profile("firefox155"), "firefox155")
+        self.assertEqual(client_device._normalize_saved_profile("invalid"), "invalid")
+        with patch.object(client_device, "_DEFAULT_PROFILE",
+                          client_device._normalize_saved_profile("camoufox158")):
+            self.assertEqual(client_device.browser_profile(), "camoucat159")
+        with self.assertRaises(ValueError):
+            with client_device.use_browser_profile("camoufox158"):
+                pass
+
+    def test_camoucat_session_omits_content_type_on_options_preflight(self):
+        from curl_cffi import requests as crequests
+        captured = {}
+
+        def fake_request(self_session, method, url, **options):
+            captured["method"] = method
+            captured["headers"] = options.get("headers") or []
+            return Mock(status_code=204)
+
+        with client_device.use_browser_profile("camoucat159"), patch.object(
+            crequests.Session, "request", fake_request
+        ):
+            session = client_device.new_transport_session()
+            session.request("OPTIONS", "https://upload.example.invalid/slot",
+                            headers={"Access-Control-Request-Method": "POST"})
+        header_names = [str(name).lower() for name, _ in captured["headers"]]
+        self.assertEqual(captured["method"], "OPTIONS")
+        self.assertNotIn("content-type", header_names)
 
     def test_proxy_health_uses_the_selected_public_session_factory(self):
         from curl_cffi import requests
@@ -200,7 +230,7 @@ class CamoufoxProfileTests(unittest.TestCase):
         session = Mock()
         session.__enter__ = Mock(return_value=session)
         session.__exit__ = Mock(return_value=False)
-        with client_device.use_browser_profile("camoufox158"), contextlib.ExitStack() as stack:
+        with client_device.use_browser_profile("camoucat159"), contextlib.ExitStack() as stack:
             factory = stack.enter_context(patch.object(client_device, "new_transport_session", return_value=session))
             stack.enter_context(patch.object(proxy_pool, "_ping", return_value=(1, "")))
             stack.enter_context(patch.object(proxy_pool, "_maybe_refresh_country", return_value=""))
@@ -220,7 +250,7 @@ class CamoufoxProfileTests(unittest.TestCase):
         session.__exit__ = Mock(return_value=False)
         session.get.return_value.json.return_value = {
             "ip": "192.0.2.1", "country": "US", "timezone": "America/New_York", "org": "AS1 Synthetic"}
-        with client_device.use_browser_profile("camoufox158"), patch.object(
+        with client_device.use_browser_profile("camoucat159"), patch.object(
                 client_device, "new_transport_session", return_value=session) as factory, patch.object(
                 proxy_pool, "_geo_cache", {}), patch.object(requests, "Session", side_effect=AssertionError("raw curl target is forbidden")):
             result = proxy_pool.exit_geo("socks5://synthetic.invalid:1080")
@@ -235,7 +265,7 @@ class CamoufoxProfileTests(unittest.TestCase):
         session.__enter__ = Mock(return_value=session)
         session.__exit__ = Mock(return_value=False)
         session.get.return_value.text = "192.0.2.1\n"
-        with client_device.use_browser_profile("camoufox158"), patch.object(
+        with client_device.use_browser_profile("camoucat159"), patch.object(
                 client_device, "new_transport_session", return_value=session) as factory, patch.object(
                 requests, "Session", side_effect=AssertionError("raw curl target is forbidden")):
             result = proxy_pool._exit_ip("socks5://synthetic.invalid:1080")
@@ -250,7 +280,7 @@ class CamoufoxProfileTests(unittest.TestCase):
         session.__enter__ = Mock(return_value=session)
         session.__exit__ = Mock(return_value=False)
         session.get.return_value.iter_content.return_value = [b'{"region":"US"}']
-        with client_device.use_browser_profile("camoufox158"), patch.object(
+        with client_device.use_browser_profile("camoucat159"), patch.object(
                 client_device, "new_transport_session", return_value=session) as factory, patch.object(
                 requests, "Session", side_effect=AssertionError("raw curl target is forbidden")), patch.object(
                 profiles, "_REGION_RE", re.compile(r'"region":"([A-Z]{2})"'), create=True):
@@ -270,7 +300,7 @@ class CamoufoxProfileTests(unittest.TestCase):
         session.get.return_value.status_code = 200
         session.get.return_value.content = b"synthetic-image"
         session.get.return_value.headers = {"content-type": "image/jpeg"}
-        with client_device.use_browser_profile("camoufox158"), patch.object(
+        with client_device.use_browser_profile("camoucat159"), patch.object(
                 client_device, "new_transport_session", return_value=session) as factory, patch.object(
                 requests, "Session", side_effect=AssertionError("raw curl target is forbidden")), patch.object(
                 avatars, "source_of", return_value="synthetic-source"), patch.object(
@@ -282,9 +312,9 @@ class CamoufoxProfileTests(unittest.TestCase):
 
     def test_upload_session_constructs_the_selected_measured_transport_without_cookies(self):
         from modules import cloud
-        with client_device.use_browser_profile("camoufox158"), cloud._tos_session(
+        with client_device.use_browser_profile("camoucat159"), cloud._tos_session(
                 "socks5://synthetic.invalid:1080") as session:
-            self.assertEqual(session.impersonate, "firefox155")
+            self.assertEqual(session.impersonate, "firefox160")
             self.assertIs(session.default_headers, False)
             self.assertEqual(session.proxies, {"all": "socks5h://synthetic.invalid:1080"})
             self.assertEqual(session.headers["User-Agent"], client_device.UA)
@@ -296,12 +326,12 @@ class CamoufoxProfileTests(unittest.TestCase):
         worker = batch_publish.BatchWorker([], "", "", 0, 0, "synthetic.user", 0,
                                            proxy="socks5://synthetic.invalid:1080", creatives="unique")
         worker._run_lock.acquire()
-        with client_device.use_browser_profile("camoufox158"), patch.object(proxy_pool, "bind") as bind:
+        with client_device.use_browser_profile("camoucat159"), patch.object(proxy_pool, "bind") as bind:
             try:
                 worker._run()
                 session = worker._session
                 self.assertIsNotNone(session)
-                self.assertEqual(session.impersonate, "firefox155")
+                self.assertEqual(session.impersonate, "firefox160")
                 self.assertIs(session.default_headers, False)
                 self.assertEqual(session.proxies, {"all": "socks5h://synthetic.invalid:1080"})
                 self.assertEqual(session.retry.count, 0)
@@ -343,7 +373,7 @@ class CamoufoxProfileTests(unittest.TestCase):
                 stack.enter_context(patch.object(remote, "_local", threading.local()))
                 stack.enter_context(patch.object(remote, "_direct_off_until", 0))
                 stack.enter_context(patch.object(config, "server_wait_min", return_value=0))
-                stack.enter_context(client_device.use_browser_profile("camoufox158"))
+                stack.enter_context(client_device.use_browser_profile("camoucat159"))
                 with self.assertRaises(remote.RemoteError) as caught:
                     remote.request("POST", "/v1/login", json={"username": "synthetic.user"},
                                    api_key="synthetic-key")
@@ -364,7 +394,7 @@ class CamoufoxProfileTests(unittest.TestCase):
             root = Path(temporary)
             expected = {"chrome152": root / "sessions",
                         "firefox155": root / "sessions" / "firefox155",
-                        "camoufox158": root / "sessions" / "camoufox158"}
+                        "camoucat159": root / "sessions" / "camoucat159"}
             for profile in ("chrome152", "firefox155"):
                 with client_device.use_browser_profile(profile):
                     state = client_session.state_file("synthetic.user")
@@ -376,7 +406,7 @@ class CamoufoxProfileTests(unittest.TestCase):
                     filename = ("tiktok_cookies.json" if profile == "chrome152"
                                 else f"tiktok_cookies.{profile}.json")
                     self.assertEqual(client_session.session_file(), root / filename)
-            with client_device.use_browser_profile("camoufox158"):
+            with client_device.use_browser_profile("camoucat159"):
                 self.assertFalse(client_session.has_session("synthetic.user"))
                 self.assertFalse(client_session.state_file("synthetic.user").exists())
             self.assertEqual({path: path.read_bytes() for path in originals}, originals)

@@ -411,7 +411,7 @@ class Data:
         # «прокси выключены» и до «списка нет» не доходит.
         self.set_proxy_case("empty" if empty else "mixed", enabled=not empty)
         self.settings = {"browser_profile": "firefox155", "browser_profile_active": "firefox155",
-                         "browser_profiles": ["chrome152", "firefox155"],
+                         "browser_profiles": ["chrome152", "firefox155", "camoucat159"],
                          "threads": 5, "threads_max": 1000, "server_wait_min": 30,
                          "server_wait_max": 240, "port": 8740, "host": "0.0.0.0",
                          "bound": {"host": "0.0.0.0", "port": 8740},

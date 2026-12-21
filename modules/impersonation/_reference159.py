@@ -1,4 +1,4 @@
-"""Public synthetic reference headers measured from Camoufox158. Do not store sessions here."""
+"""Public synthetic reference headers measured from Camoucat159. Do not store sessions here."""
 
 from types import MappingProxyType
 
@@ -7,8 +7,8 @@ DEFAULT_HEADERS = MappingProxyType({'navigation': ((':method', 'GET'),
                 (':authority', 'example.invalid'),
                 (':scheme', 'https'),
                 ('user-agent',
-                 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:158.0) Gecko/20100101 '
-                 'Firefox/158.0'),
+                 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:159.0) Gecko/20100101 '
+                 'Firefox/159.0'),
                 ('accept', 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'),
                 ('accept-language', 'en-US,en;q=0.9'),
                 ('accept-encoding', 'gzip, deflate, br, zstd'),
@@ -24,7 +24,7 @@ DEFAULT_HEADERS = MappingProxyType({'navigation': ((':method', 'GET'),
                (':authority', 'example.invalid'),
                (':scheme', 'https'),
                ('user-agent',
-                'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:158.0) Gecko/20100101 Firefox/158.0'),
+                'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:159.0) Gecko/20100101 Firefox/159.0'),
                ('accept', '*/*'),
                ('accept-language', 'en-US,en;q=0.9'),
                ('accept-encoding', 'gzip, deflate, br, zstd'),
@@ -39,8 +39,8 @@ DEFAULT_HEADERS = MappingProxyType({'navigation': ((':method', 'GET'),
                 (':authority', 'example.invalid'),
                 (':scheme', 'https'),
                 ('user-agent',
-                 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:158.0) Gecko/20100101 '
-                 'Firefox/158.0'),
+                 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:159.0) Gecko/20100101 '
+                 'Firefox/159.0'),
                 ('accept', '*/*'),
                 ('accept-language', 'en-US,en;q=0.9'),
                 ('accept-encoding', 'gzip, deflate, br, zstd'),

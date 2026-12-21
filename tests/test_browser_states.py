@@ -113,7 +113,7 @@ class HttpProfileLifecycleTests(unittest.TestCase):
         replace = Path.replace
 
         def fail_camoufox(path, target):
-            if path.parent.name == "camoufox158" and path.name.endswith(".state"):
+            if path.parent.name == "camoucat159" and path.name.endswith(".state"):
                 raise OSError("synthetic late namespace failure")
             return replace(path, target)
 
@@ -125,7 +125,7 @@ class HttpProfileLifecycleTests(unittest.TestCase):
 
     def test_rename_collision_keeps_all_old_and_new_profile_state_bytes(self):
         originals = self.seed()
-        target = self.root / "sessions/camoufox158/synthetic.new.device.state"
+        target = self.root / "sessions/camoucat159/synthetic.new.device.state"
         target.write_bytes(b"synthetic-previous-camoufox-device")
         originals[target] = target.read_bytes()
         with self.assertRaises(OSError):
@@ -167,7 +167,7 @@ class HttpProfileLifecycleTests(unittest.TestCase):
         registry.write_text(json.dumps({"accounts": [{"username": "synthetic.user",
                                                       "password": "synthetic-password"}]}))
         before = registry.read_bytes()
-        target = self.root / "sessions/camoufox158/synthetic.new.device.state"
+        target = self.root / "sessions/camoucat159/synthetic.new.device.state"
         target.write_bytes(b"synthetic-previous-camoufox-device")
         originals[target] = target.read_bytes()
         with self.assertRaises(OSError):
@@ -201,7 +201,7 @@ class HttpProfileLifecycleTests(unittest.TestCase):
         with patch.object(cloud, "keep_device", side_effect=keep), patch.object(
                 avatars, "remove"), patch.object(eventlog, "say"):
             self.assertTrue(accounts.remove_account("synthetic.user"))
-        self.assertEqual(seen, ["chrome152", "firefox155", "camoufox158"])
+        self.assertEqual(seen, ["chrome152", "firefox155", "camoucat159"])
         for path, value in originals.items():
             if path.name.endswith((".device.json", ".device.state")):
                 self.assertEqual(path.read_bytes(), value)

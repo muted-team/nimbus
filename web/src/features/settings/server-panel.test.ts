@@ -28,8 +28,8 @@ function render(data: ServerCheck) {
 it("различает поддержку активного профиля и выбор после перезапуска", () => {
   const html = render({ ok: true, ms: 23, version: "1.1.6", profiles: ["firefox155"] })
   expect(html).toContain("v1.1.6")
-  expect(html).toContain("Активный профиль Firefox 155 поддерживается")
-  expect(html).toContain("не поддержит выбранный профиль Chrome 152")
+  expect(html).toContain("Активный профиль Firefox поддерживается")
+  expect(html).toContain("не поддержит выбранный профиль Chrome")
   expect(html).toContain("Скопировать отчёт")
 })
 
@@ -52,7 +52,7 @@ it("в отчёт попадают только версии, известные
   const data = { ok: true, ms: 12, version: "1.1.6", profiles: ["firefox155"],
     url: "https://private.invalid", key: "secret", account: "user" } as const
   expect(serverReport({ ...data, profiles: [...data.profiles] }, "1.0.6", "firefox155", "chrome152"))
-    .toBe("Nimbus 1.0.6\nActive: Firefox 155\nAfter restart: Chrome 152\nServer: 1.1.6\nLatency: 12 ms\nSupported: Firefox 155")
+    .toBe("Nimbus 1.0.6\nActive: Firefox\nAfter restart: Chrome\nServer: 1.1.6\nLatency: 12 ms\nSupported: Firefox")
   expect(serverReport({ ok: false, error: "secret" }, "secret", "chrome152", "chrome152"))
     .not.toContain("secret")
   expect(serverReport({ ok: true, ms: 5, version: "secret" }, null, "chrome152", "chrome152"))

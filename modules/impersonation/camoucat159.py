@@ -1,6 +1,6 @@
-"""Version-pinned Camoufox158 transport profile; see docs/impersonation.md.
+"""Version-pinned Camoucat159 transport profile; see docs/impersonation.md.
 
-The reference is Camoufox0.5.9 / Firefox158.0.1-beta.41 on fresh TLS1.3/h2
+The reference is Camoucat0.5.12 / Firefox159.0-beta.48 on fresh TLS1.3/h2
 connections. Application cookies, request context and JavaScript remain caller
 state. This module never reads configuration, registers global curl aliases,
 changes trust settings or performs a request.
@@ -12,13 +12,13 @@ import re
 
 from curl_cffi.const import CurlOpt
 
-from ._reference158 import DEFAULT_HEADERS
+from ._reference159 import DEFAULT_HEADERS
 from ._types import ProfileInfo
 
 INFO = ProfileInfo(
-    name="camoufox158", firefox_major=158, baseline="firefox155",
-    curl_cffi_version="0.17.0", camoufox_version="0.5.9",
-    browser_version="158.0.1-beta.41", measured_at="2026-11-10",
+    name="camoucat159", firefox_major=159, baseline="firefox160",
+    curl_cffi_version="0.17.1", camoucat_version="0.5.12",
+    browser_version="159.0-beta.48", measured_at="2026-12-17",
     scope=("fresh TLS1.3", "HTTP2", "navigation", "fetch-get", "fetch-post", "explicit HTTP2 Cookie fields"),
 )
 SUPPORTED_GROUPS = "X25519MLKEM768:X25519:P-256:P-384:P-521"
@@ -40,7 +40,7 @@ def _validate_ua(value: str) -> None:
     gecko = re.findall(r"rv:(\d+)(?:\.\d+)*(?=$|[\s;)])", value)
     if (firefox != [str(INFO.firefox_major)] or gecko != [str(INFO.firefox_major)]
             or re.search(r"Chrome/|Chromium/", value, re.I)):
-        raise ValueError("User-Agent must identify the measured Firefox158 engine")
+        raise ValueError("User-Agent must identify the measured Firefox159 engine")
 
 
 def kwargs_for(sampletype: str, observed_headers=None) -> dict:
@@ -54,7 +54,7 @@ def kwargs_for(sampletype: str, observed_headers=None) -> dict:
     if not isinstance(sampletype, str) or sampletype not in DEFAULT_HEADERS:
         raise ValueError("Unknown measured scenario")
     if _runtime_version() != INFO.curl_cffi_version:
-        raise RuntimeError("camoufox158 requires revalidation with this curl_cffi version")
+        raise RuntimeError("camoucat159 requires revalidation with this curl_cffi version")
     rows = DEFAULT_HEADERS[sampletype] if observed_headers is None else observed_headers
     if not isinstance(rows, (list, tuple)) or not 1 <= len(rows) <= 100:
         raise ValueError("Expected 1 to 100 ordered header pairs")

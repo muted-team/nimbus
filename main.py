@@ -819,7 +819,8 @@ class Handler(BaseHTTPRequestHandler):
                            "custom": bool(cfg.get("server_url"))},
                 "execution_modes": cfg.get("execution_modes", {"login": 0, "publish": 0, "logout": 0}),
                 "browser_visibility": cfg.get("browser_visibility", "public"),
-                "browser_profile": cfg.get("browser_profile", "firefox155"),
+                "browser_profile": client_device._normalize_saved_profile(
+                    cfg.get("browser_profile", "firefox155")),
                 "browser_profile_active": client_device.browser_profile(),
                 "browser_profiles": list(client_device.BROWSER_PROFILES),
                 "threads": config.clamp_threads(cfg.get("threads")),

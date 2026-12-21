@@ -1,18 +1,18 @@
-"""Project-owned curl_cffi profiles: camoufox158 and latest-checked camoufox.
+"""Project-owned curl_cffi profiles: camoucat159 and latest-checked camoucat.
 
-Use kwargs_for(..., profile="camoufox158") to pin a profile, or "camoufox"
+Use kwargs_for(..., profile="camoucat159") to pin a profile, or "camoucat"
 to follow the latest explicitly registered and verified profile. These names
 belong to this registry, not curl_cffi's built-in impersonate strings.
 See docs/impersonation.md before modifying profiles or advancing an alias.
 """
 from types import MappingProxyType
 
-from . import camoufox158
+from . import camoucat159
 from ._types import ProfileInfo
 
-_PROFILES = MappingProxyType({"camoufox158": camoufox158})
+_PROFILES = MappingProxyType({"camoucat159": camoucat159})
 LATEST_PROFILE = max(_PROFILES, key=lambda name: _PROFILES[name].INFO.firefox_major)
-ALIASES = MappingProxyType({"camoufox": LATEST_PROFILE})
+ALIASES = MappingProxyType({"camoucat": LATEST_PROFILE})
 
 
 def available_profiles() -> tuple[str, ...]:
@@ -28,15 +28,15 @@ def _resolve(name):
     return _PROFILES[resolved]
 
 
-def get_profile(name: str = "camoufox") -> ProfileInfo:
+def get_profile(name: str = "camoucat") -> ProfileInfo:
     return _resolve(name).INFO
 
 
-def kwargs_for(sampletype, observed_headers=None, *, profile="camoufox") -> dict:
+def kwargs_for(sampletype, observed_headers=None, *, profile="camoucat") -> dict:
     return _resolve(profile).kwargs_for(sampletype, observed_headers)
 
 
-def session_kwargs(profile="camoufox", *, cookie_mode="jar") -> dict:
+def session_kwargs(profile="camoucat", *, cookie_mode="jar") -> dict:
     """Common transport; explicit mode suppresses curl-handle jar emission only.
 
     The default jar mode retains curl cookie semantics. To reproduce ordered
@@ -54,7 +54,7 @@ def session_kwargs(profile="camoufox", *, cookie_mode="jar") -> dict:
             "headers": {}, "curl_options": options["curl_options"]}
 
 
-def request_kwargs(sampletype, observed_headers=None, *, profile="camoufox", cookie_pairs=None, session=None) -> dict:
+def request_kwargs(sampletype, observed_headers=None, *, profile="camoucat", cookie_pairs=None, session=None) -> dict:
     """Per-call headers/priority/decoder, without leaking navigation defaults.
 
     Pair this with session_kwargs() for mixed requests on one cookie-owning

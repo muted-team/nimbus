@@ -25,6 +25,7 @@ MAX_EXPANDED = 6 * 1024 ** 3
 # Kept beside the executable by the portable client, including legacy stores.
 RESERVED_USER_DATA = ("config.json", "accounts.json", "banned.json", "data.db", "data.db-wal",
         "data.db-shm", "tiktok_cookies.json", "tiktok_cookies.firefox155.json",
+        "tiktok_cookies.camoucat159.json",
         "sessions", "media", "assets", "browser_states", "proxies.txt",
         "registration", "profile-edits", "logs")
 

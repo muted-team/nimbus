@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parent.parent
 CONFIG_FILE = ROOT / "config.json"
 
 DEFAULTS = {
-    # chrome152 / firefox155; фиксируется при запуске процесса.
+    # chrome152 / firefox155 / camoucat159; фиксируется при запуске процесса.
     "browser_profile": "chrome152",
     # None, а не конкретный username: чужой дефолт не должен уезжать
     # пользователям в exe. Пустой дефолт -> login.load_account(None) даёт

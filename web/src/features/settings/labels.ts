@@ -29,9 +29,9 @@ export const SETTINGS_LABEL = localize({
 } as const)
 
 export const BROWSER_LABEL: Record<BrowserProfile, string> = {
-  chrome152: "Chrome 152",
-  firefox155: "Firefox 155",
-  camoufox158: "Camoufox 158",
+  chrome152: "Chrome",
+  firefox155: "Firefox",
+  camoucat159: "Camoucat",
 }
 
 export const ON_DEATH_LABEL: Record<ProxyOnDeath, string> = localize({
