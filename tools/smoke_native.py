@@ -39,14 +39,14 @@ def walk(window,depth=0):
     if lib.XFetchName(display,window,ctypes.byref(title)) and title.value:
         found.append(title.value.decode(errors='replace'));lib.XFree(title)
     root,parent=ctypes.c_ulong(),ctypes.c_ulong();children=ctypes.POINTER(ctypes.c_ulong)();count=ctypes.c_uint()
-    if depth<3 and lib.XQueryTree(display,window,ctypes.byref(root),ctypes.byref(parent),ctypes.byref(children),ctypes.byref(count)):
+    if depth<2 and lib.XQueryTree(display,window,ctypes.byref(root),ctypes.byref(parent),ctypes.byref(children),ctypes.byref(count)):
         for i in range(count.value):walk(children[i],depth+1)
         if children:lib.XFree(children)
 walk(lib.XDefaultRootWindow(display));lib.XCloseDisplay(display)
 print(json.dumps(found))
 '''
     response = subprocess.run([sys.executable, "-c", script], env=environment,
-                              capture_output=True, text=True, check=True, timeout=5)
+                              capture_output=True, text=True, check=True, timeout=15)
     return json.loads(response.stdout)
 
 
@@ -93,6 +93,8 @@ def main() -> int:
                     if Path(f"/tmp/.X11-unix/X{number}").exists(): break
                     if display.poll() is not None: raise RuntimeError("Isolated display failed")
                     time.sleep(.1)
+                if not Path(f"/tmp/.X11-unix/X{number}").exists():
+                    raise RuntimeError("Isolated display socket did not start")
             with (output / "application.log").open("wb") as log:
                 dom_report = output / "native-dom.json"
                 app = subprocess.Popen([str(binary), str(port), "--check-ui", str(dom_report)], cwd=data_root, env=environment,
@@ -110,7 +112,10 @@ def main() -> int:
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=3) as response:
                 assert response.status == 200
             window = False
-            for _ in range(60):
+            window_deadline = time.monotonic() + 60
+            while time.monotonic() < window_deadline:
+                if app.poll() is not None:
+                    raise RuntimeError("Native client exited")
                 if sys.platform == "darwin":
                     import Quartz
                     windows = Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly, Quartz.kCGNullWindowID)
@@ -120,10 +125,15 @@ def main() -> int:
                         subprocess.run(["screencapture", "-x", "-l", str(found[0]['kCGWindowNumber']), str(output / "native-window.png")], check=True, timeout=5)
                         break
                 else:
-                    if "Nimbus" in x11_window(app.pid, environment):
+                    try:
+                        titles = x11_window(app.pid, environment)
+                    except (subprocess.TimeoutExpired, subprocess.CalledProcessError):
+                        time.sleep(.5)
+                        continue
+                    if "Nimbus" in titles:
                         window = True
                         screenshot = "import gi; gi.require_version('Gdk','3.0'); from gi.repository import Gdk; root=Gdk.get_default_root_window(); image=Gdk.pixbuf_get_from_window(root,0,0,1280,900); image.savev(" + repr(str(output / "native-window.png")) + ",'png',[],[])"
-                        subprocess.run([sys.executable, "-c", screenshot], env=environment, check=True, timeout=10)
+                        subprocess.run([sys.executable, "-c", screenshot], env=environment, check=True, timeout=15)
                         break
                 time.sleep(.5)
             if not window: raise RuntimeError("Native window not found")

@@ -293,13 +293,12 @@ function CountryPicker({
   // выбранные при открытии — сверху; порядок дальше не меняется, чтобы
   // список не прыгал под курсором при каждом клике
   const [pinned] = useState(() => new Set(value))
-  const all = useMemo(
-    () =>
-      NOSHADOW_COUNTRIES.map((code) => ({ code, name: countryName(code) })).sort(
-        (a, b) => Number(pinned.has(b.code)) - Number(pinned.has(a.code)) || a.name.localeCompare(b.name, language)
-      ),
-    [pinned, language]
-  )
+  const all = useMemo(() => {
+    const collator = new Intl.Collator(language)
+    return NOSHADOW_COUNTRIES.map((code) => ({ code, name: countryName(code) })).sort(
+      (a, b) => Number(pinned.has(b.code)) - Number(pinned.has(a.code)) || collator.compare(a.name, b.name)
+    )
+  }, [pinned, language])
   const q = search.trim().toLowerCase()
   const shown = q ? all.filter((c) => c.name.toLowerCase().includes(q) || c.code.toLowerCase() === q) : all
   const picked = new Set(value)
