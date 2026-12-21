@@ -450,17 +450,27 @@ class BatchWorker:
                         return
                     continue
 
-                # код и сырой ответ — в подробности, в ленту — понятная причина
                 print(f"[publish] {self._account}: пост №{post_index + 1} не вышел: "
-                      f"{result['verdict']}, код {result.get('code')}: {result['message']}")
-                why = ("Результат публикации не подтверждён. Проверьте посты перед новой отправкой"
-                       if stop_account and result.get("verdict") in ("unknown", "transient", "error")
-                       else humanize.verdict(result))
+                      f"{result.get('verdict')}, код {result.get('code')}, этап {result.get('failure_stage')}")
+                if stop_account and result.get("verdict") in ("unknown", "transient", "error"):
+                    stage = result.get("failure_stage")
+                    if stage == "media":
+                        failure = f"пост №{post_index + 1} не отправлен — загрузка файлов не подтверждена"
+                    elif stage == "preparation":
+                        failure = f"пост №{post_index + 1} не отправлен — подготовка не завершена"
+                    elif stage == "response":
+                        failure = (f"нет подтверждения от TikTok для поста №{post_index + 1}. "
+                                   "Проверьте его в Студии перед повторной отправкой")
+                    else:
+                        failure = (f"пост №{post_index + 1} мог выйти. Проверьте его в Студии "
+                                   "перед повторной отправкой")
+                else:
+                    failure = f"пост №{post_index + 1} не подтверждён: {humanize.verdict(result)}"
 
                 if not self._unique_creatives:
                     tail = "" if self._keep else (". Комплект аккаунта списан — "
                                                   "он уже уходил в TikTok")
-                    self._fail(f"пост №{post_index + 1} не подтверждён: {why}{tail}")
+                    self._fail(failure + tail)
                     return
 
                 # пост не вышел, но фото уже ушли на серверы TikTok — доверие
@@ -468,7 +478,7 @@ class BatchWorker:
                 burned = photo_source.burn_photos(photos)
                 tail = "" if self._keep else (f". {self._word.capitalize()} уже ушли "
                                               f"в TikTok и списаны: {burned}")
-                self._fail(f"пост №{post_index + 1} не подтверждён: {why}{tail}")
+                self._fail(failure + tail)
                 return
         except Exception as exc:  # noqa: BLE001 — неожиданная ошибка не должна ронять поток молча
             import traceback

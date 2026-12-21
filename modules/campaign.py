@@ -944,13 +944,13 @@ def _worker_run(acc, slots, caption, title, min_delay_ms, max_delay_ms,
                 print("[campaign] %s: аккаунт не работает — %s" % (username, reason))
                 _ban_account(username, reason, processed_counter, removed=removed)
                 return
-        print("[campaign] %s: готово, постов %d%s" % (
-            username, final["posts_done"],
-            " — " + final["stop_reason"] if final.get("stop_reason") else ""))
-        # причину остановки (если пост не вышел) воркер уже написал в ленту
-        # сам — здесь только счёт
-        eventlog.say("готово, постов: %d" % final["posts_done"],
-                     "ok" if final["posts_done"] else "warn", username, "campaign")
+        # При паузе число подтверждений не равно числу постов в профиле.
+        if paused:
+            summary = "аккаунт на паузе до следующего запуска. Подтверждено постов: %d" % final["posts_done"]
+        else:
+            summary = "готово, постов: %d" % final["posts_done"]
+        eventlog.say(summary, "ok" if final["posts_done"] and not paused else "warn",
+                     username, "campaign")
         _record_result(username, final["posts_done"] > 0, final["posts_done"],
                       final.get("stop_reason") or "", removed=removed)
         accounts_mod.rotate_to_end(username)
