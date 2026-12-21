@@ -280,8 +280,25 @@ export const RUN_TOAST = localize({
             : kind === "purge"
               ? t("очищено")
               : t("удалено")
-    return t("{0}: {1} {2} из {3}.", [stopped ? "Остановлено" : "Готово", what, ok, total])
+    return t("{0}: {1} {2} из {3}.", [
+      stopped ? t("Остановлено") : t("Готово"),
+      what,
+      ok,
+      total,
+    ])
   },
+  singleFailed: (
+    kind: "register" | "login" | "clearSession" | "logout" | "purge" | "delete",
+    u: string
+  ) => {
+    if (kind === "login") return t("Не удалось войти в {0}.", [u])
+    if (kind === "register") return t("Не удалось зарегистрировать {0}.", [u])
+    if (kind === "clearSession") return t("Не удалось забыть вход в {0}.", [u])
+    if (kind === "logout") return t("Не удалось выйти из {0}.", [u])
+    if (kind === "purge") return t("Не удалось очистить посты на {0}.", [u])
+    return t("Не удалось удалить {0}.", [u])
+  },
+  singleBanned: (u: string) => t("Аккаунт {0} отключён.", [u]),
   bannedLine: (list: string[]) =>
     t("Отключено: {0} ({1}).", [list.length, list.join(", ")]),
   failLine: (u: string, reason: string) => `${u} — ${reason}`,

@@ -50,7 +50,9 @@ export function BannedBlock({
           <div className="min-w-0 flex-1 select-text">
             <div className="truncate font-medium">{atUsername(b.username)}</div>
             {b.ban_reason ? (
-              <div className="truncate text-xs text-muted-foreground">{b.ban_reason}</div>
+              <div className="truncate text-xs text-muted-foreground" title={b.ban_reason}>
+                {b.ban_reason}
+              </div>
             ) : null}
           </div>
           <div className="shrink-0 text-right text-xs text-muted-foreground tabular">

@@ -16,15 +16,19 @@ vi.mock("@/lib/notify", () => ({
 
 import { applyProfileRows, loadPurgeStatus, loginAccount, purgeAccount } from "@/api/accounts"
 import type { LoginResponse } from "@/api/types"
+import { setLanguage } from "@/lib/i18n"
 import { notify } from "@/lib/notify"
 import { startRun, useAccountsRun } from "./accounts-run"
+import { RUN_TOAST } from "./labels"
 
 beforeEach(() => {
   vi.clearAllMocks()
+  setLanguage("ru")
   useAccountsRun.setState({ run: null, stopping: false })
 })
 
 afterEach(async () => {
+  setLanguage("ru")
   await vi.waitFor(() => expect(useAccountsRun.getState().run).toBeNull())
 })
 
@@ -96,4 +100,65 @@ it("disk-cache warning does not quarantine a confirmed login or repeat it", asyn
   expect(notify.warn).toHaveBeenCalled()
   expect(notify.error).not.toHaveBeenCalled()
   expect(applyProfileRows).not.toHaveBeenCalled()
+})
+
+it("single-account login failure shows a direct title and reason line", async () => {
+  vi.mocked(loginAccount).mockResolvedValue({
+    ok: false,
+    username: "fixture-one",
+    reason: "неверный пароль (код 1009)",
+  })
+  startRun("login", ["fixture-one"])
+  await vi.waitFor(() => expect(useAccountsRun.getState().run).toBeNull())
+  expect(notify.error).toHaveBeenCalledWith("Не удалось войти в fixture-one.", undefined, {
+    lines: ["неверный пароль (код 1009)"],
+  })
+  expect(notify.warn).not.toHaveBeenCalled()
+  expect(notify.ok).not.toHaveBeenCalled()
+})
+
+it("single-account banned login shows a warning with the ban reason", async () => {
+  vi.mocked(loginAccount).mockResolvedValue({
+    ok: false,
+    banned: true,
+    username: "fixture-one",
+    reason: "аккаунт заблокирован TikTok",
+  })
+  startRun("login", ["fixture-one"])
+  await vi.waitFor(() => expect(useAccountsRun.getState().run).toBeNull())
+  expect(notify.warn).toHaveBeenCalledWith("Аккаунт fixture-one отключён.", {
+    lines: ["аккаунт заблокирован TikTok"],
+  })
+  expect(notify.error).not.toHaveBeenCalled()
+  expect(notify.ok).not.toHaveBeenCalled()
+})
+
+it("multi-account run with one banned account includes the ban reason", async () => {
+  vi.mocked(loginAccount)
+    .mockResolvedValueOnce({ ok: true, username: "fixture-one" })
+    .mockResolvedValueOnce({
+      ok: false,
+      banned: true,
+      username: "fixture-two",
+      reason: "аккаунт заблокирован TikTok",
+    })
+  startRun("login", ["fixture-one", "fixture-two"], 1)
+  await vi.waitFor(() => expect(useAccountsRun.getState().run).toBeNull())
+  expect(notify.warn).toHaveBeenCalledWith("Готово: вошли 1 из 2.", {
+    lines: ["Отключено: 1 (fixture-two — аккаунт заблокирован TikTok)."],
+  })
+})
+
+it("RUN_TOAST.done localizes Done and Stopped in en and uk", () => {
+  setLanguage("en")
+  expect(RUN_TOAST.done("login", false, 0, 1)).toBe("Done: logged in 0 of 1.")
+  expect(RUN_TOAST.done("login", true, 1, 3)).toBe("Stopped: logged in 1 of 3.")
+  expect(RUN_TOAST.singleFailed("login", "fixture-one")).toBe("Could not log in to fixture-one.")
+  expect(RUN_TOAST.singleBanned("fixture-one")).toBe("Account fixture-one was disabled.")
+
+  setLanguage("uk")
+  expect(RUN_TOAST.done("login", false, 0, 1)).toBe("Готово: увійшли 0 із 1.")
+  expect(RUN_TOAST.done("login", true, 1, 3)).toBe("Зупинено: увійшли 1 із 3.")
+  expect(RUN_TOAST.singleFailed("login", "fixture-one")).toBe("Не вдалося увійти в fixture-one.")
+  expect(RUN_TOAST.singleBanned("fixture-one")).toBe("Акаунт fixture-one вимкнено.")
 })

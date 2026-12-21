@@ -2,7 +2,7 @@
 import { createServer, type Server } from "node:http"
 import { once } from "node:events"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
-import { api, ApiError, errorText, onAuthRequired } from "./client"
+import { api, ApiError, errorText, onAuthRequired, userMessage } from "./client"
 
 describe("HTTP-ответ дочитывается в пределах таймаута", () => {
   let server: Server
@@ -89,5 +89,20 @@ describe("ошибки описывают проблему без указани
   it("сохраняет причину, код, префикс и неизвестные ошибки", () => {
     expect(errorText(new Error("TikTok отклонил пост (код 1004)"), "Не опубликовано")).toBe("Не опубликовано: TikTok отклонил пост (код 1004).")
     expect(errorText("неизвестный формат фото")).toBe("Неизвестный формат фото.")
+  })
+
+  it("сохраняет trailing (код N) после обрезки совета и не режет предупреждения безопасности", () => {
+    expect(
+      userMessage("TikTok отклонил вход — попробуйте позже (код 1009)")
+    ).toBe("TikTok отклонил вход (код 1009)")
+    expect(
+      errorText(new Error("TikTok отклонил вход, попробуйте позже (код 1009)."))
+    ).toBe("TikTok отклонил вход (код 1009).")
+    expect(
+      userMessage("Статус входа неизвестен. Проверьте сессию перед повтором.")
+    ).toBe("Статус входа неизвестен. Проверьте сессию перед повтором.")
+    expect(
+      userMessage("Пост отправлен без подтверждения. Проверьте его в Студии перед повторной отправкой.")
+    ).toBe("Пост отправлен без подтверждения. Проверьте его в Студии перед повторной отправкой.")
   })
 })

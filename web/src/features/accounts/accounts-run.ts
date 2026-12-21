@@ -363,11 +363,39 @@ export function startRun(
       notify.warn(ACC_TOAST.campLogin)
       return
     }
+    if (
+      state.total === 1 &&
+      state.failed.length === 1 &&
+      !state.ok &&
+      !state.banned.length &&
+      !stopped
+    ) {
+      const f = state.failed[0]
+      notify.error(RUN_TOAST.singleFailed(state.kind, f.username), undefined, {
+        lines: [f.reason],
+      })
+      return
+    }
+    if (
+      state.total === 1 &&
+      state.banned.length === 1 &&
+      !state.ok &&
+      !state.failed.length &&
+      !stopped
+    ) {
+      const b = state.banned[0]
+      notify.warn(RUN_TOAST.singleBanned(b.username), { lines: [b.reason] })
+      return
+    }
+    const bannedLines =
+      state.banned.length === 1
+        ? [RUN_TOAST.bannedLine([`${state.banned[0].username} — ${state.banned[0].reason}`])]
+        : state.banned.length
+          ? [RUN_TOAST.bannedLine(state.banned.map((b) => b.username))]
+          : []
     const lines = [
       RUN_TOAST.done(kind, stopped, state.ok, state.total),
-      ...(state.banned.length
-        ? [RUN_TOAST.bannedLine(state.banned.map((b) => b.username))]
-        : []),
+      ...bannedLines,
       ...state.failed.map((f) => RUN_TOAST.failLine(f.username, f.reason)),
       ...state.warnings.map((w) => `${w.username}: ${w.reason}`),
     ]
