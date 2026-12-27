@@ -317,8 +317,9 @@ class PhotoConsumeError(RuntimeError):
     """
 
     def __init__(self, message, consumed, failed_path, index, *, stop_account=False,
-                 outcome_unknown=False):
+                 outcome_unknown=False, preparation=False):
         super().__init__(message)
+        self.preparation = preparation
         self.consumed = consumed
         self.failed_path = str(failed_path)
         self.index = index
@@ -593,7 +594,7 @@ def return_held(claimed_paths) -> int:
     return returned
 
 
-def _prepare_photos_via(paths, consume, cache, via) -> list:
+def _prepare_photos_via(paths, consume, cache, via, started=None) -> list:
     """prepare_post_photos для фото через наш сервер: захватить и отрисовать
     все фото поста, пропуска на все одним запросом (cloud.upload_photos),
     потом залить по одному. Размер фото известен только после уникализатора,
@@ -643,9 +644,13 @@ def _prepare_photos_via(paths, consume, cache, via) -> list:
         if isinstance(exc, (remote.RemoteError, TOSUploadError)):
             index = max(len(sent) - 1, 0)
             raise PhotoConsumeError(str(exc), consumed=[], failed_path=paths[index],
-                                    index=index, stop_account=getattr(exc, "stop_account", False),
+                                    index=index, preparation=not sent and isinstance(exc, remote.RemoteError),
+                                    stop_account=getattr(exc, "stop_account", False),
                                     outcome_unknown=getattr(exc, "outcome_unknown", False)) from exc
         raise
+    finally:
+        if started is not None:
+            started.update(sent)
     for item, up in zip(items, ups):
         item.update(up)
     return items
@@ -679,7 +684,7 @@ def prepare_post_photos(paths, session=None, username=None, consume=True,
     """
     paths = list(paths)
     if kw.get("via") and media == "photo":
-        return _prepare_photos_via(paths, consume, cache, kw["via"])
+        return _prepare_photos_via(paths, consume, cache, kw["via"], kw.get("started"))
     consumed = []
     for index, path in enumerate(paths):
         try:

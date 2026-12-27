@@ -313,7 +313,17 @@ def request(method: str, path: str, params: dict = None, json: dict = None,
                 exc.network = False
             raise
         except Exception as exc:  # noqa: BLE001
-            raise RemoteError(f"сервер не отвечает ({type(exc).__name__})",
+            message = f"сервер не отвечает ({type(exc).__name__})"
+            if path.rstrip("/").endswith("/photos/upload"):
+                if isinstance(exc, requests.exceptions.ProxyError):
+                    message = "Прокси не установил соединение с Nimbus"
+                elif isinstance(exc, (requests.exceptions.Timeout, TimeoutError)):
+                    message = "Истекло время ожидания ответа от Nimbus"
+                elif isinstance(exc, requests.exceptions.SSLError):
+                    message = "Не удалось установить защищённое соединение с Nimbus"
+                else:
+                    message = "Нет ответа от Nimbus. Проверьте соединение и прокси"
+            raise RemoteError(message,
                               network=not protected, stop_account=protected,
                               outcome_unknown=protected) from exc
         if r.status_code == 503:

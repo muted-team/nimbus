@@ -306,6 +306,7 @@ class BatchWorker:
         self._session = session
         # Разогрев сессии (msToken, куки бот-менеджера) делает наш сервер сам.
         post_index = 0
+        started = set()  # индексы файлов общего комплекта, передача которых началась
         shared = []   # комплект на все посты аккаунта (одинаковые креативы)
         try:
             if not self._unique_creatives:
@@ -381,11 +382,15 @@ class BatchWorker:
 
                 try:
                     via = self._via()
+                    if self._media == "video":
+                        started.update(range(len(self._held)))
                     photos = photo_source.prepare_post_photos(
                         paths, session=session, username=self._username,
                         consume=self._unique_creatives and not self._keep,
                         cache=self._copy_cache, media=self._media,
-                        via=via)
+                        via=via, started=started)
+                    # В браузерном режиме весь комплект передаётся вместе с постом.
+                    started.update(range(len(self._held)))
                 except photo_source.PhotoClaimConflict:
                     # только режим разных креативов: выбранные файлы успел
                     # захватить параллельный воркер (слоты общие) — берём
@@ -396,6 +401,12 @@ class BatchWorker:
                 except photo_source.PhotoConsumeError as exc:
                     # то, что успело уйти в TikTok, уже списано внутри
                     # prepare_post_photos (burn_photos) — доверие потрачено
+                    if exc.preparation:
+                        with self._state_lock:
+                            self._state["stop_account"] = True
+                        self._fail(f"Подготовка фото в Nimbus прервана. {exc}. "
+                                   "Передача фото для этого поста не началась.")
+                        return
                     print(f"[publish] {self._account}: TOS, "
                           f"{Path(exc.failed_path).name}: {exc}")
                     if upload_stops_account(exc):
@@ -486,26 +497,18 @@ class BatchWorker:
             print(traceback.format_exc().rstrip())
             self._fail(humanize.error(exc), is_error=True)
         finally:
-            # удержанный на прогон комплект: если он хоть раз уходил в TikTok,
-            # доверие к фото потрачено — списываем, иначе следующий запуск
-            # зальёт засвеченное повторно. Если прогон закрыли до первой
-            # загрузки, отдаём комплект назад в очередь — терять нечего
+            # post_index меняется ещё до запроса к Nimbus. Учитываем только
+            # начатые передачи, включая предыдущие посты этого прогона.
             if self._held:
-                with self._state_lock:
-                    uploaded = (self._state["post_index"] or 0) > 0
-                if uploaded:
-                    dropped = photo_source.release_held(self._held)
-                    if dropped:
-                        with self._state_lock:
-                            self._state["files_deleted"] += dropped
-                            self._state["updated_at"] = _now()
-                        print(f"[batch] {self._account}: комплект прогона "
-                              f"списан: {dropped}")
-                else:
-                    returned = photo_source.return_held(self._held)
-                    if returned:
-                        print(f"[batch] {self._account}: залива не было, "
-                              f"комплект возвращён в папки: {returned}")
+                spent = [p for i, p in enumerate(self._held) if i in started]
+                unused = [p for i, p in enumerate(self._held) if i not in started]
+                dropped = photo_source.release_held(spent)
+                returned = photo_source.return_held(unused)
+                if dropped:
+                    with self._state_lock:
+                        self._state["files_deleted"] += dropped
+                        self._state["updated_at"] = _now()
+                print(f"[batch] {self._account}: списано {dropped}, возвращено {returned}")
                 self._held = []
             if self._own_lease and self._lease is not None:
                 self._lease.release()
