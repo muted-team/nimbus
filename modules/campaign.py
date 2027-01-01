@@ -423,6 +423,23 @@ def request_stop() -> dict:
     return get_status()
 
 
+def _log_summary(results: list, rep: dict, target: int) -> tuple[str, str]:
+    partial = sum(1 for r in results if not r.get("banned") and 0 < r["posts_done"] < target)
+    posts = rep["posts"]
+    # отчёт по аккаунтам: пролитые / не пролитые / забаненные / со снятыми постами
+    parts = ["постов %d" % posts,
+             "аккаунтов полностью %d" % (len(rep["published"]) - partial),
+             "частично %d" % partial,
+             "не пролито %d" % len(rep["failed"])]
+    if rep["banned"]:
+        parts.append("забанено %d" % len(rep["banned"]))
+    if rep["posts_removed"]:
+        parts.append("снято за нарушение правил %d" % rep["posts_removed"])
+    summary = ", ".join(parts)
+    failed = len(rep["failed"]) + len(rep["banned"])
+    return summary, "warn" if partial or failed or not posts or rep["removed"] else "ok"
+
+
 def _finish(reason: str, is_error: bool = False) -> None:
     with _state_lock:
         _state["status"] = "error" if is_error else "stopped"
@@ -431,25 +448,16 @@ def _finish(reason: str, is_error: bool = False) -> None:
         _state["next_run_at"] = None
         _state["updated_at"] = _now()
         results = list(_state["results"])
+        target = _state["posts_per_account"]
     _pulse()
     _save_report()  # итог переживёт перезапуск программы (см. _lift_saved_report)
     rep = _report(results)
-    posts = rep["posts"]
-    # отчёт по аккаунтам: пролитые / не пролитые / забаненные / со снятыми постами
-    parts = ["постов %d" % posts,
-             "пролито %d" % len(rep["published"]),
-             "не пролито %d" % len(rep["failed"])]
-    if rep["banned"]:
-        parts.append("забанено %d" % len(rep["banned"]))
-    if rep["posts_removed"]:
-        parts.append("снято за нарушение правил %d" % rep["posts_removed"])
-    summary = ", ".join(parts)
-    failed = len(rep["failed"]) + len(rep["banned"])
+    summary, level = _log_summary(results, rep, target)
     if is_error:
         eventlog.say("публикация прервана: %s" % reason, "err", source="campaign")
     elif results:
         eventlog.say("%s: %s" % (reason, summary),
-                     "warn" if failed or not posts or rep["removed"] else "ok",
+                     level,
                      source="campaign")
         if rep["banned"]:
             eventlog.say("забанены и отключены: %s" % ", ".join(rep["banned"]),
@@ -1235,9 +1243,8 @@ def _run_campaign(slots, caption, title, min_delay_ms, max_delay_ms,
                     _state["rounds_done"] += 1
                     done = _state["rounds_done"]
                     results = list(_state["results"])
-                posts = sum(r["posts_done"] for r in results)
-                eventlog.say("круг %d завершён: постов %d" % (done, posts),
-                             "ok" if posts else "warn", source="campaign")
+                summary, level = _log_summary(results, _report(results), posts_per_account)
+                eventlog.say("круг %d завершён: %s" % (done, summary), level, source="campaign")
 
             # repeat: снимаем аборт/остановку (пользовательскую поймали выше) и
             # уходим в паузу до следующего круга

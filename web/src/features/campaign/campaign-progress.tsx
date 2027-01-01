@@ -13,7 +13,8 @@ import { LogRow } from "@/features/logs/log-row"
 import { useNow } from "@/hooks/use-now"
 import { fmtDateTime, fmtInt, fmtSpan, fmtUntil } from "@/lib/format"
 
-import { OUTCOME_LABEL, PROGRESS_LABEL, RUN_LABEL, STATE_LABEL, stepLabel, type ReportOutcome } from "./labels"
+import { OUTCOME_LABEL, PROGRESS_LABEL, RESULT_LABEL, RUN_LABEL, STATE_LABEL, stepLabel } from "./labels"
+import { reportGroups } from "./report"
 
 /* Прогон как развёртывание: статус, ряд крупных чисел, полоса по постам,
    воркеры списком и журнал только этого прогона. Полоса считается по постам,
@@ -42,11 +43,7 @@ export function CampaignProgress() {
     : st.status === "stopped"
       ? 100
       : 0
-  // без ?? 0 снимок стенда (и старого сервера), где поля removed нет, ронял бы
-  // весь экран публикации на чтении .length
-  const report = (Object.keys(OUTCOME_LABEL) as ReportOutcome[])
-    .map((key) => ({ key, n: st.report[key]?.length ?? 0 }))
-    .filter((r) => r.n > 0)
+  const { blocks: report } = reportGroups(st)
   const left = estimateLeft(st, now)
 
   return (
@@ -93,9 +90,9 @@ export function CampaignProgress() {
 
       {report.length || st.stop_reason ? (
         <div className="flex flex-wrap items-center gap-2">
-          {report.map((r) => (
-            <StatusBadge key={r.key} tone={OUTCOME_LABEL[r.key].tone}>
-              {OUTCOME_LABEL[r.key].label(r.n)}
+          {report.map(({ key, list }) => (
+            <StatusBadge key={key} tone={key === "partial" ? RESULT_LABEL.partial.tone : OUTCOME_LABEL[key].tone}>
+              {key === "partial" ? `${RESULT_LABEL.partial.text} ${fmtInt(list.length)}` : OUTCOME_LABEL[key].label(list.length)}
             </StatusBadge>
           ))}
           {st.stop_reason ? <span className="text-sm text-muted-foreground select-text">{userMessage(st.stop_reason)}</span> : null}

@@ -61,6 +61,15 @@ function status(report: CampaignReport, results: CampaignResult[] = []): Campaig
 const restored = (st: CampaignStatus): CampaignStatus => ({ ...st, restored: true })
 
 describe("отчёт кампании текстом", () => {
+  it("отделяет частичный результат и сохраняет причину", () => {
+    const st = status(rep({ published: ["one", "two"], posts: 7 }), [
+      result("one", "Подготовка фото в Nimbus прервана", 1), result("two", undefined, 6),
+    ])
+    expect(reportText(st)).toBe(
+      "Пролитые (1):\n@two\n\nЧастично (1):\n@one — 1 из 6 — Подготовка фото в Nimbus прервана"
+    )
+  })
+
   it("каждый исход — своим блоком, снятые посты не теряются", () => {
     const text = reportText(
       status(

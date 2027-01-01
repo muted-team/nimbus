@@ -15,26 +15,39 @@ import { REPORT_BLOCK, REPORT_WITH_REASON, reportLine, RESTORED_TEXT, TOAST, typ
     строгая, только явное `true`. */
 export const isRestoredReport = (st: CampaignStatus) => st.restored === true
 
+// В API published означает хотя бы один пост. Делим только для отображения:
+// повтор по-прежнему относится к аккаунтам без единой публикации.
+export function reportGroups(st: CampaignStatus) {
+  const results = new Map((st.results ?? []).map((r) => [r.account, r]))
+  const published: string[] = []
+  const partial: string[] = []
+  for (const name of st.report.published ?? []) {
+    const r = results.get(name)
+    if (r && outcomeOf(r, st.posts_per_account) === "partial") partial.push(name)
+    else published.push(name)
+  }
+  const groups = { published, partial, failed: st.report.failed ?? [], banned: st.report.banned ?? [], removed: st.report.removed ?? [] }
+  const blocks = (Object.keys(groups) as (keyof typeof groups)[])
+    .map((key) => ({ key, list: groups[key] }))
+    .filter(({ list }) => list.length)
+  return { blocks, results }
+}
+
 export function reportText(st: CampaignStatus): string | null {
-  // причина берётся из results по имени аккаунта: у старого ответа сервера и
-  // стенда её может не быть — тогда остаётся одно имя
-  const reason = new Map((st.results ?? []).map((r) => [r.account, r.reason]))
-  // пустой блок в тексте не показываем: у четырёх исходов прочерки — шум.
-  // Список берём через ?? — старый ответ сервера может не знать поля removed,
-  // стенд отдаёт его всегда (после T-138)
-  const blocks = (Object.keys(REPORT_BLOCK) as (keyof typeof REPORT_BLOCK)[])
-    .map((key) => [key, st.report[key] ?? []] as const)
-    .filter(([, list]) => list.length)
+  const { blocks, results } = reportGroups(st)
   if (!blocks.length) return null
-  const block = (title: string, list: string[]) => `${title} (${list.length}):\n${list.join("\n")}`
   const body = blocks
-    .map(([key, list]) => {
-      // reportLine всегда даёт юзернейм с собакой; причину добавляет только у
-      // исходов из REPORT_WITH_REASON — у прочих второй параметр не передаём
-      const names = list.map((name) =>
-        reportLine(name, REPORT_WITH_REASON.includes(key) ? reason.get(name) : undefined)
-      )
-      return block(REPORT_BLOCK[key], names)
+    .map(({ key, list }) => {
+      const title = key === "partial" ? t("Частично") : REPORT_BLOCK[key]
+      const names = list.map((name) => {
+        const r = results.get(name)
+        if (key === "partial" && r) {
+          const count = `${r.posts_done}${t(" из {0}", [st.posts_per_account])}`
+          return `${reportLine(name)} — ${count}${r.reason ? ` — ${userMessage(r.reason)}` : ""}`
+        }
+        return reportLine(name, key !== "partial" && REPORT_WITH_REASON.includes(key) ? r?.reason : undefined)
+      })
+      return `${title} (${names.length}):\n${names.join("\n")}`
     })
     .join("\n\n")
   // пометка первой строкой: у свежего законченного прохода её нет, а у
